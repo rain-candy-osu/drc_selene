@@ -13,12 +13,12 @@ STUB = r'''
 #define WUP_B 1
 #define WUP_TV 2
 enum { font_title, font_label };
-typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); } wupk_t;
+typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); const volatile uint32_t *ms; } wupk_t;
 extern const wupk_t *WUPK;
 #define N(t, f, a) static inline t f a { return (t)0; }
 N(int, wup_audio_queued, (void)) N(int, wup_audio_open, (void)) N(int, wup_audio_queue, (const int16_t *s, int n)) N(int, wup_rumble, (int on))
 N(unsigned, wup_buttons, (void)) N(int, wup_sleep, (int ms)) N(int, wup_log, (const char *s)) N(int, wup_video_close, (void))
-N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(int, wup_net_stats, (char *o, int n)) N(uint32_t, wup_net_ip, (void)) N(const volatile uint8_t *, wup_input_report, (void))
+N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(int, wup_net_stats, (char *o, int n)) N(int, wup_net_direct, (unsigned p, void (*f)(uint32_t a, const uint8_t *d, uint32_t n))) N(int, wup_thread_start, (void (*f)(void *), void *a, unsigned n, int p)) N(int, wup_thread_join, (int t, int ms)) N(int, wup_thread_sleep, (int ms)) N(uint32_t, wup_net_ip, (void)) N(const volatile uint8_t *, wup_input_report, (void))
 #define gfx_fill(...) (void)0
 #define gfx_text_c(...) (void)0
 #define gfx_present_all() (void)0
@@ -65,6 +65,8 @@ static void ask_pad(const char *hex, const char *want) {
 int main(void) {
     wait_d = malloc(WIN * PKT);
     for (int i = 0; i < HOLD; i++) fr[i].d = malloc(FRAME_MAX);
+    for (int i = 0; i < 3; i++) send_frame(i, !i, 0);
+    assert(!ngot && ask && want_open); video_open = 1;    /* (the main loop opens the decoder) */
     send_frame(1, 0, 0); assert(!ngot && ask);            /* nothing before a keyframe */
     for (int i = 2; i < 6; i++) send_frame(i, i == 2, 0);
     assert(ngot == 4 && got[0] == (2 | 256) && got[3] == 5 && !ask);
@@ -84,6 +86,8 @@ int main(void) {
     ask_pad("00000000110 00a00" + 99, "");                /* (too short: nothing) */
     ask_pad("0000000011000a007e0100000040050c000000051003031c3d", "0100000000000a00" "020000000c000a007e0100000009050c00000000");
     ask_pad("000000000c000c007e0100000040010100000000", "0100000000000c00" "020000000c000c007e0100080009010100040000");
+    ask_pad("000000000d000d007e010000004005160000000100", "0100000000000d00" "020000000c000d007e0100000009051600000000");
+    ask_pad("000000000c000e007e0100000040050100000000", "0100000000000e00" "020000000c000e007e0100080009050100050000");
     ask_pad("000001000000110000", "0100010000001100" "020001001000110000160019000000008000400000000000");
     ask_pad("000002000000130000", "0100020000001300" "0200020000001300");
     ask_pad("02000000000005000000", "0300000000000500");

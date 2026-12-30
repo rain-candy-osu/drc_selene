@@ -34,7 +34,8 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 #ifndef WUP_NETIF_RING
 #define WUP_NETIF_RING (64 * 1024)                       /* received frames waiting for wup_netif_poll */
 #endif
-/* byte ring: records of u32 length + frame, 4-byte aligned; length 0xffffffff = continue at the start */
+/* byte ring: records of u32 length, 2 bytes unused, frame (so what follows its 14-byte header is aligned, as it is where
+   the radio put it: copied by words), 4-byte aligned; length 0xffffffff = continue at the start */
 static u8 ring[WUP_NETIF_RING] __attribute__((aligned(32), section(".bss.net")));
 static volatile u32 r_wr, r_rd;                      /* offsets: written by k_rx / wup_netif_poll */
 static wup_netif_stats_t st;
@@ -53,7 +54,7 @@ unsigned wup_netif_rand(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng <
 
 /* ---- receive: the radio driver's task -> ring */
 static void ring_put(const u8 *data, u32 len) {
-    u32 need = (4 + len + 3) & ~3u, wr = r_wr, rd = r_rd;
+    u32 need = (6 + len + 3) & ~3u, wr = r_wr, rd = r_rd;
     if (data && len && len <= 1536) {
         if (wr + need + 4 > WUP_NETIF_RING) {                 /* no room before the end: wrap (if the reader left room) */
             if (rd > wr || rd <= need) { st.rx_dropped++; goto out; }
@@ -62,7 +63,7 @@ static void ring_put(const u8 *data, u32 len) {
         u32 free_ = rd > wr ? rd - wr : WUP_NETIF_RING - wr + rd;
         if (need + 4 >= free_) { st.rx_dropped++; goto out; }
         *(u32 *)(ring + wr) = len;
-        memcpy(ring + wr + 4, data, len);
+        memcpy(ring + wr + 6, data, len);
         __asm__ volatile("" ::: "memory");          /* the record before the index that publishes it */
         r_wr = wr + need;
     } else st.rx_dropped++;
@@ -187,6 +188,19 @@ void wup_netif_poll(void) { if (up) { pump(); sys_check_timeouts(); } }
 #else
 void wup_netif_poll(void) { }
 #endif
+/* one UDP port's datagrams given to the app straight from the ring: lwIP's copies and checksums took more time than the
+   pad has for the Wii U's picture (~1000 packets a second; measured 2026-12-30) */
+static void (*direct)(u32 from, const u8 *d, u32 n); static u16 direct_port;
+void wup_netif_direct(u16 port, void (*fn)(u32 from, const u8 *d, u32 n)) { LOCK(); direct_port = port; direct = fn; UNLOCK(); }
+static int taken(const u8 *f, u32 len) {
+    if (!direct || len < 42 || f[12] != 8 || f[13] || f[14] != 0x45 || f[23] != 17 || (f[20] & 0x3f) || f[21] ||   /* (whole, no options) */
+        (f[36] << 8 | f[37]) != direct_port) return 0;
+    u32 n = (u32)f[38] << 8 | f[39];
+    if (n < 8 || 34 + n > len) return 0;
+    st.rx_frames++;
+    direct((u32)f[26] << 24 | (u32)f[27] << 16 | (u32)f[28] << 8 | f[29], f + 42, n - 8);
+    return 1;
+}
 static void pump(void) {
     if (!up) return;
     u32 wr = r_wr, rd = r_rd;
@@ -194,18 +208,20 @@ static void pump(void) {
     while (rd != wr) {
         u32 len = *(u32 *)(ring + rd);
         if (len == 0xffffffffu) { rd = 0; continue; }
-        struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t)len, PBUF_POOL);
-        if (p) {
-            pbuf_take(p, ring + rd + 4, (u16_t)len);
+        struct pbuf *p;
+        if (taken(ring + rd + 6, len)) ;
+        else if ((p = pbuf_alloc(PBUF_RAW, (u16_t)len, PBUF_POOL))) {
+            pbuf_take(p, ring + rd + 6, (u16_t)len);
             st.rx_frames++;
             if (nif.input(p, &nif) != ERR_OK) pbuf_free(p);
         } else st.rx_dropped++;
-        rd += (4 + len + 3) & ~3u;
+        rd += (6 + len + 3) & ~3u;
         __asm__ volatile("" ::: "memory");
         r_rd = rd;                                   /* the driver may use the space now */
         wr = r_wr;
         __asm__ volatile("" ::: "memory");
     }
+    if (direct) direct(0, 0, 0);
     tx_drain();
     if (tick) tick();
 }

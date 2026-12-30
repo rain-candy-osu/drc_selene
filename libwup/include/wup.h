@@ -234,6 +234,10 @@ const char *wup_net_ip_str(void);                    /* "192.168.4.101" */
 int wup_net_tx_room(void);                           /* packets the radio's send queue takes now (of 16): a sender that
                                                         keeps some free leaves room for what must not wait (WUP Stream) */
 int wup_net_stats(char *out, int n);
+/* UDP datagrams to `port` given to fn at once, past the sockets: far cheaper, for a stream. fn runs in the network's own
+   thread and holds it up: keep it short, no socket calls. from: the sender (0xC0A8010A: 192.168.1.10); d NULL: a chance
+   to look at the time, every millisecond or so. fn 0: no more (it is not running once this returns) */
+void wup_net_direct(unsigned port, void (*fn)(uint32_t from, const uint8_t *d, uint32_t n));
 void wup_net_time(void);                             /* the date and time from the network (SNTP), once networking is up */
 void wup_net_tx_pacing(unsigned frames_per_ms_x10, unsigned burst);   /* (diagnostics) */                 /* "rx=... rx_dropped=... pool_err=..." (diagnostics) */
 extern void (*wup__net_poll)(void), (*wup__net_exit)(void), (*wup__net_log)(const char *);   /* (libwup internal) */

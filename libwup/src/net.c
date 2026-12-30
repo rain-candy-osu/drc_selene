@@ -186,6 +186,7 @@ int wup_net_stats(char *o, int n) {
     return len;
 }
 
+void wup_net_direct(unsigned port, void (*fn)(uint32_t from, const uint8_t *d, uint32_t n)) { wup_netif_direct((uint16_t)port, fn); }
 void wup_net_tx_pacing(unsigned r, unsigned b) { wup_netif_tx_pacing(r, b); }
 
 /* the date and time from the network (lwIP's SNTP client), for the menu and any app with net = yes: started once,
