@@ -1,4 +1,8 @@
-# wup-homebrew
+# drc_selene
+
+A fork of [wup-homebrew](https://github.com/ravensclawx/wup-homebrew) by ravensclawx, under the same licence.
+Changed here (December 2026): the name, a new home screen, and Software Update looks at this repository's releases.
+The rest of this page is the original's.
 
 Custom firmware for the **Wii U GamePad** (model WUP-010), side by side with Nintendo's. Hold **A** at power-on and
 the GamePad starts **wup-homebrew**: our own kernel, the **Homebrew Menu** and its apps, with the whole pad to

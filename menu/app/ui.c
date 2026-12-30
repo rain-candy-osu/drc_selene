@@ -8,6 +8,7 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include "menu.h"
+#include "home.h"
 #include "wup_hw.h"
 #include "wupfmt.h"
 #include "ftpd.h"
@@ -141,7 +142,7 @@ static void hint_bar(lv_obj_t *scr, const char *hints) {
         lv_obj_set_style_pad_right(t, 16, 0);
     }
 }
-/* the menu's mark beside its name at home: a rounded tile in the Wii U's blue with a U cut through it (our own drawing,
+/* the menu's mark beside its name at home: a rounded tile in drc_selene's pink with a U cut through it (our own drawing,
    in the spirit of the console's; made once, its edges smoothed, the cut showing the bar's colour) */
 #define MARK_W 38
 #define MARK_H 28                                   /* (the name's capitals are 24 pixels: 2 more above and below, as a
@@ -152,7 +153,7 @@ static const void *mark(void) {
     if (d.data) return &d;
     const float rad = 6.0f, cx = MARK_W / 2.0f, r = 6.8f, s = 2.1f, yc = 12.0f;    /* the tile's corners; the U: its
                                                                                         bend's radius, half its stroke */
-    uint16_t blue = (uint16_t)((0x00 >> 3) << 11 | (0x96 >> 2) << 5 | 0xc8 >> 3);   /* #0096C8 */
+    uint16_t blue = (uint16_t)((0xe8 >> 3) << 11 | (0x53 >> 2) << 5 | 0x8f >> 3);   /* #E8538F */
     for (int y = 0; y < MARK_H; y++) for (int x = 0; x < MARK_W; x++) {
         int in = 0;
         for (int sy = 0; sy < 4; sy++) for (int sx = 0; sx < 4; sx++) {   /* (4 x 4 samples a pixel: smooth edges) */
@@ -786,7 +787,7 @@ static void on_erase(lv_event_t *e) {
     (void)e;
     wup_alert("Erase All Content and Settings", "Apps, their data, Wi-Fi and all settings are erased. This can't be undone.", "Erase", "Cancel", erase_go, 1);
 }
-/* ---- Software Update: the newest release of wup-homebrew from GitHub (common/release.c). Checking, then up to date,
+/* ---- Software Update: the newest release of drc_selene from GitHub (common/release.c). Checking, then up to date,
    or the version on offer; installing (the bar; no way back while it writes); then done: the new kernel and menu run
    from the next start */
 static release_t rel;
@@ -869,7 +870,7 @@ static void on_update(lv_event_t *e) { (void)e; seen(WUP_HO_UPD_MENU); upd_state
 static void reset_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Reset", "B Back    A Select");
     row(l, LV_SYMBOL_TRASH, "Erase All Content and Settings", NULL, on_erase, NULL);
-    note(l, "Apps, their data, Wi-Fi and all settings are erased. wup-homebrew itself stays.");
+    note(l, "Apps, their data, Wi-Fi and all settings are erased. drc_selene itself stays.");
 }
 
 /* ---- the Streamer: waits here for a computer's program (libwupstream) to connect, then starts the Streamer the menu
@@ -1103,8 +1104,11 @@ static void store_open(void) { seen(WUP_HO_UPD_APPS); st_loaded = 0; push(store_
 static const void *icon[ICONS];                    /* made once (wup_icon_rounded: the corners in the icon) and kept while
                                                       the same app is in that place: home is built again often */
 static char icon_of[ICONS][64];
+static void store_open(void);
 static void on_app(lv_event_t *e) {
-    home_sel = (int)(intptr_t)lv_event_get_user_data(e);
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0) { defer(store_open); return; }       /* (the card shown when there are no apps) */
+    home_sel = i;
     job_wait();                                    /* (the look for updates, if it is still going: it uses the storage) */
     const char *err = menu_start(apps_list[home_sel].path);
     if (!err) for (int t = 0; t < 30; t += 10) wup_lvgl_run(10);      /* (the click heard before the menu goes) */
@@ -1112,36 +1116,22 @@ static void on_app(lv_event_t *e) {
 }
 static void on_focus(lv_event_t *e) { home_sel = (int)(intptr_t)lv_event_get_user_data(e); }
 static void home_screen(lv_obj_t *scr) {
-    lv_obj_t *l = page(scr, "Homebrew Menu", apps_count ? "+ App Store    - Stream    X Settings    A Open" : "+ App Store    - Stream    X Settings");
+    lv_obj_t *l = page(scr, "drc_selene", apps_count ? "+ App Store    - Stream    X Settings    A Open" : "+ App Store    - Stream    X Settings");
     for (int i = 0; i < ICONS; i++) {              /* (an app gone, or another in its place: its icon made again) */
         const char *now = i < apps_count && apps_list[i].icon_off ? apps_list[i].path : "";
         if (icon[i] && strcmp(icon_of[i], now)) { wup_icon_free(icon[i]); icon[i] = 0; icon_of[i][0] = 0; }
     }
+    static home_item_t items[APPS_MAX];
     for (int i = 0; i < apps_count; i++) {
-        char t[140];
         const app_entry_t *a = &apps_list[i];
         if (i < ICONS && a->icon_off && !icon[i]) {
             uint16_t *px = malloc(WUP_ICON * WUP_ICON * 2);
             if (px && apps_load_icon(i, px) && (icon[i] = wup_icon_rounded(px))) snprintf(icon_of[i], sizeof icon_of[i], "%s", a->path);
             free(px);
         }
-        const void *img = i < ICONS ? icon[i] : NULL;
-        const char *sub = a->description;
-        if (sub[0]) snprintf(t, sizeof t, "%s\n%s", a->name, sub); else snprintf(t, sizeof t, "%s", a->name);
-        lv_obj_t *b = row(l, img ? img : LV_SYMBOL_FILE, t, a->version, on_app, (void *)(intptr_t)i);
-        lv_obj_add_event_cb(b, on_focus, LV_EVENT_FOCUSED, (void *)(intptr_t)i);
+        items[i] = (home_item_t){ a->name, a->author, a->version, a->description, i < ICONS ? icon[i] : NULL };
     }
-    if (!apps_count) {                              /* an empty place for an app, and three words */
-        centred(l);
-        lv_obj_set_style_pad_row(l, 24, 0);
-        lv_obj_t *slot = lv_obj_create(l);
-        lv_obj_remove_style_all(slot); lv_obj_set_size(slot, 96, 96); lv_obj_set_style_radius(slot, 22, 0);
-        lv_obj_set_style_border_width(slot, 3, 0); lv_obj_set_style_border_color(slot, lv_palette_main(LV_PALETTE_GREY), 0); lv_obj_set_style_border_opa(slot, LV_OPA_50, 0);
-        lv_obj_t *plus = lv_label_create(slot);
-        lv_label_set_text(plus, LV_SYMBOL_PLUS); lv_obj_set_style_text_font(plus, &inter_32, 0); lv_obj_set_style_text_opa(plus, LV_OPA_50, 0); lv_obj_center(plus);
-        lv_obj_t *t = lv_label_create(l);
-        lv_label_set_text(t, M.fs_ok ? "No Apps Installed" : "Storage Not Available"); lv_obj_set_style_text_font(t, &inter_24, 0);
-    }
+    home_view(l, items, apps_count, home_sel, M.cfg.light, M.fs_ok ? "No Apps Installed" : "Storage Not Available", on_app, on_focus);
 }
 
 /* ---- Storage (Settings): how the storage is used, as a bar in colours (apps, their data, the system, free), and the

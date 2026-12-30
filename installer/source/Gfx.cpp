@@ -97,7 +97,7 @@ bool Init()
         return false;
     }
 
-    window = SDL_CreateWindow("Homebrew Menu Installer", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, SCREEN_WIDTH, SCREEN_HEIGHT, 0);
+    window = SDL_CreateWindow("drc_selene Installer", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, SCREEN_WIDTH, SCREEN_HEIGHT, 0);
     if (!window) {
         OSReport("SDL_CreateWindow failed\n");
         return false;

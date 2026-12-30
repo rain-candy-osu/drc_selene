@@ -10,7 +10,7 @@
 #include <stdint.h>
 
 #ifndef RELEASES_URL
-#define RELEASES_URL "https://api.github.com/repos/ravensclawx/wup-homebrew/releases/latest"
+#define RELEASES_URL "https://api.github.com/repos/rain-candy-osu/drc_selene/releases/latest"
 #endif
 #define RELEASE_ASSET "wup-homebrew-update.zip"
 

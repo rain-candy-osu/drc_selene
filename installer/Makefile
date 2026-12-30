@@ -13,8 +13,8 @@ TOPDIR ?= $(CURDIR)
 # APP_SHORTNAME sets the short name of the application
 # APP_AUTHOR sets the author of the application
 #-------------------------------------------------------------------------------
-APP_NAME		:=	Homebrew Menu Installer
-APP_SHORTNAME		:=	Homebrew Menu Installer
+APP_NAME		:=	drc_selene Installer
+APP_SHORTNAME		:=	drc_selene Installer
 APP_AUTHOR		:=	wup-homebrew
 # the Homebrew Menu version this installs (what the corner shows, as the menu's own does: it read 1.0.5 while
 # installing 2.x, and people took it for the pad's version, #39)

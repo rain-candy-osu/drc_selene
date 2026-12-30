@@ -10,7 +10,7 @@
 #include "wupfmt.h"
 #include "fs.h"
 
-WUP_APP("Homebrew Menu");
+WUP_APP("drc_selene");
 menu_t M;
 static int radio_ready, net_started, leaving;
 static int dbg_open, ftp_open;
@@ -185,7 +185,7 @@ const char *menu_start(const char *path) {
     const char *why = busy_now();
     if (why) return why;
     int e = wup_exec(path, 0);
-    if (e == -3) return "It was made for an older version of the Homebrew Menu. Look for a newer one.";
+    if (e == -3) return "It was made for an older version of drc_selene. Look for a newer one.";
     if (e) return "It may be damaged.";
     handoff();
     return 0;
@@ -291,7 +291,7 @@ int main(void) {
                                                           pad uses: moved this start, libwup/src/fs.c) */
         wup_alert("Apps Moved to a Safe Place",
                   "An earlier version kept apps where the GamePad's own screens are stored. If Quick Start or the GamePad's "
-                  "screens don't work, visit github.com/ravensclawx/wup-homebrew.", "OK", NULL, NULL, 0);
+                  "screens don't work, visit github.com/rain-candy-osu/drc_selene.", "OK", NULL, NULL, 0);
     while (!leaving) {
         if (ui_busy()) { lv_timer_handler(); wup_sleep(30); }   /* (a job: the screen about 30 times a second, the rest of
                                                                    the time the job's) */

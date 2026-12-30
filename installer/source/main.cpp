@@ -148,7 +148,7 @@ void Frame(const char* b, const char* a)                        // bars; the hin
 {
     Gfx::Clear(PAPER);
     Gfx::DrawRectFilled(0, 0, W, TOP, BAR);
-    Gfx::Print(72, TOP / 2, 72, INK, "Homebrew Menu", Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);
+    Gfx::Print(72, TOP / 2, 72, INK, "drc_selene", Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);
     Gfx::DrawRectFilled(0, H - BOTTOM, W, BOTTOM, BAR);
     Gfx::Print(72, H - BOTTOM / 2, 36, SUBTLE, "v" APP_VERSION, Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);   // (as the menu's home)
     int x = W - 72;
@@ -233,7 +233,7 @@ void Draw()
     case MENU: {
         Frame("Exit", "Select");
         int y = TOP + (H - TOP - BOTTOM) / 2 - 165;
-        Row(0, y, "Install", cantInstall.empty() ? "The Homebrew Menu on this GamePad" : cantInstall, cantInstall.empty());
+        Row(0, y, "Install", cantInstall.empty() ? "drc_selene on this GamePad" : cantInstall, cantInstall.empty());
         Gfx::DrawRectFilled(408, y + 165, W - 816, 2, LINE);
         Row(1, y + 180, "Remove", "The GamePad's original firmware", true);
         break;
@@ -255,7 +255,7 @@ void Draw()
     }
     case DONE:
         Frame(nullptr, "Done");
-        if (installing) Statement("Installed", "Hold A while turning on the GamePad to open the Homebrew Menu. The first time takes a few seconds longer");
+        if (installing) Statement("Installed", "Hold A while turning on the GamePad to open drc_selene. The first time takes a few seconds longer");
         else Statement("Removed", "The GamePad runs its original firmware");
         break;
     case FAILED:
