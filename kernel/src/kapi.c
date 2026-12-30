@@ -114,6 +114,7 @@ static const wupk_t table = {
     irda_open, (int (*)(const uint8_t *, int))irda_write, (int (*)(uint8_t *, int, int))irda_read, ir_close,
     k_wifi_country,
     k_wifi_console,
+    wifi_why,
 };
 
 void kapi_init(void) {

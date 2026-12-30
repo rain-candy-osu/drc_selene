@@ -120,6 +120,7 @@ int wifi_join(const char *ssid, const u8 *pmk);  /* pmk NULL: an open network */
 extern void (*wifi_rx_hook)(const u8 *eth, u32 len);   /* frames for the app's network stack (kapi.c) */
 extern void (*wifi_link_hook)(int up);
 void wifi_leave(void);
+u32 wifi_why(void);
 void wifi_ordinary(void);
 int wifi_console(int on);                         /* the Wii U's network (wupk.h) */
 void wifi_poll(void);

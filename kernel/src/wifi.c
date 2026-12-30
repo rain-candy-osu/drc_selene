@@ -625,10 +625,20 @@ static u32 assoc_t;                                        /* when this join fir
                                                               pad left a network it had just joined (#43, 2026-12-01) */
 
 u32 wifi_events[128];
+static u32 why, try_t;                                     /* a join of the Wii U's: the last event that was not a success, and when it was last tried */
+u32 wifi_why(void) { return why; }                         /* (the event << 16 | its status) */
+static int join_name(void) {                               /* SET_SSID: look for the network and join */
+    static u8 ss[36];
+    u32 n = strlen(wifi_ssid);
+    memset(ss, 0, sizeof ss); memcpy(ss, &n, 4); memcpy(ss + 4, wifi_ssid, n);
+    try_t = ticks_ms;
+    return wifi_ioctl(26, ss, sizeof ss, 1);
+}
 static void link_event(u32 type, u32 status, u32 flags) {
     if (type < 128) wifi_events[type]++;
     if (wifi_state == WIFI_OFF) return;
     if (wifi_state == WIFI_JOINING && type != 26 && type != 82) klog("wifi: event %u status %u flags %x\n", type, status, flags);
+    if (status && type != 26 && type != 82 && type != 46) why = type << 16 | (status & 0xffff);
     if (type == 16) {                                      /* LINK */
         linked = flags & 1;
         if (!linked && wifi_state == WIFI_CONNECTED) { wifi_state = WIFI_JOINING; join_t0 = ticks_ms; assoc_t = 0; net_link(0); klog("wifi: link down\n"); }
@@ -725,6 +735,7 @@ void wifi_tick(void) {
         if (radio_stock) {                                 /* (what Nintendo's firmware sets next) */
             u8 k[12] = { 0xff, 0xff, 0xff, 0xff, 5, 2, 0, 0, 0, 0, 0x10, 0 };
             var32("bcn_timeout", 3); wifi_ioctl(307, k, sizeof k, 1);
+            u32 pm = 0; wifi_ioctl(86, &pm, 4, 1);         /* (ours: no power saving, as on ordinary Wi-Fi: see wifi_up) */
         }
     }
     if (wifi_state == WIFI_JOINING && ticks_ms - last > 500) {   /* (events or not: the association itself) */
@@ -745,6 +756,8 @@ void wifi_tick(void) {
             }
         }
     }
+    if (radio_stock && wifi_state == WIFI_JOINING && !linked && !assoc_t && ticks_ms - try_t > 3000)
+        klog("wifi: joining again (%d), last event %x\n", join_name(), why);   /* (one look for the console can miss it: seen on the pad) */
     if (wifi_state == WIFI_JOINING && ticks_ms - join_t0 > 20000) {
         klog("wifi: joining %s timed out (link %d, keyed %d)\n", wifi_ssid, linked, keyed);
         wifi_state = WIFI_FAILED;
@@ -777,7 +790,7 @@ static int pairing(u8 *r) {                                /* the record's 0x6a 
     return 0;
 }
 int wifi_console(int on) {
-    static u8 r[0x6c], k[68], ss[36];
+    static u8 r[0x6c], k[68];
     int e = on ? pairing(r) : 0;
     if (e) { klog("wifi: no pairing with a Wii U (%d)\n", e); return e; }
     if (up) wifi_leave();
@@ -790,11 +803,10 @@ int wifi_console(int on) {
     secured = 1; assoc_t = 0;
     memset(k, 0, sizeof k); k[0] = r[0x64]; k[2] = 1;      /* (as text: the radio makes the key of it) */
     memcpy(k + 4, r + 0x24, r[0x64]);
-    memset(ss, 0, sizeof ss); memcpy(ss, &n, 4); memcpy(ss + 4, r, n);
     memcpy(wifi_ssid, r, n); wifi_ssid[n] = 0;
     if (set_hard(22, r[0x21]) || set_hard(134, 4) || set_hard(165, r[0x22]) || var32("sup_wpa", 1) || wifi_ioctl(268, k, sizeof k, 1)) e = -5;
     memset(k, 0, sizeof k); memset(r, 0, sizeof r);
-    if (!e) { wifi_state = WIFI_JOINING; join_t0 = ticks_ms; if (wifi_ioctl(26, ss, sizeof ss, 1)) e = -4; }
+    if (!e) { wifi_state = WIFI_JOINING; join_t0 = ticks_ms; why = 0; if (join_name()) e = -4; }
     if (e) wifi_state = WIFI_FAILED;
     klog("wifi: joining the Wii U (%d)\n", e);
     return e;

@@ -8,7 +8,7 @@
 
 #define WUPK_PTR     0x00000080u
 #define WUPK_MAGIC   0x4b505557u                 /* "WUPK" */
-#define WUPK_VERSION 10
+#define WUPK_VERSION 11
 
 /* a tag the NFC reader found (version 6): as the controller reports it (NCI RF_INTF_ACTIVATED_NTF) */
 typedef struct {
@@ -135,6 +135,8 @@ typedef struct wupk {
        again as Nintendo's and joins (then wifi_state, as after wifi_join): 0, -10 not paired, or < 0. 0: ordinary Wi-Fi
        again, nothing joined (the kernel does it too when the app ends) */
     int (*wifi_console)(int on);
+    /* version 11 */
+    uint32_t (*wifi_why)(void);                  /* what last went wrong joining the Wii U: the radio's event << 16 | its status */
 } wupk_t;
 
 #define WUPK (*(const wupk_t *const *)WUPK_PTR)

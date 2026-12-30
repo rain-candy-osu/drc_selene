@@ -12,12 +12,12 @@ STUB = r'''
 #define WUP_B 1
 #define WUP_TV 2
 enum { font_title, font_label };
-typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; } wupk_t;
+typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void); } wupk_t;
 extern const wupk_t *WUPK;
 #define N(t, f, a) static inline t f a { return (t)0; }
 N(int, wup_audio_queued, (void)) N(int, wup_audio_open, (void)) N(int, wup_audio_queue, (const int16_t *s, int n)) N(int, wup_rumble, (int on))
 N(unsigned, wup_buttons, (void)) N(int, wup_sleep, (int ms)) N(int, wup_log, (const char *s)) N(int, wup_video_close, (void))
-N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(uint32_t, wup_net_ip, (void)) N(const volatile uint8_t *, wup_input_report, (void))
+N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(int, wup_net_stats, (char *o, int n)) N(uint32_t, wup_net_ip, (void)) N(const volatile uint8_t *, wup_input_report, (void))
 #define gfx_fill(...) (void)0
 #define gfx_text_c(...) (void)0
 #define gfx_present_all() (void)0
@@ -68,7 +68,7 @@ int main(void) {
     for (int i = 13; i < 16; i++) send_frame(i, i == 13, 0);
     assert(ngot == 10);
     need = 1; send_frame(16, 0, 0); assert(ngot == 10 && ask); need = 0;         /* the decoder stopped */
-    { u8 b[40] = { 0xf0, 0, 0x4f, 0xff }; video(b, sizeof b); video(b, 3); }     /* a length past the packet */
+    { u8 b[40] = { 0, 0, 0x4f, 0xff }; video(b, sizeof b); video(b, 3); }     /* a length past the packet */
     /* from Nintendo's firmware (the emulator, 2026-12-30) */
     ask_pad("000000000c0001007e0100000040000000000000", "0100000000000100" "02000000140001007e0100000009000000000008190c0117190c0117");
     ask_pad("000000000c0007007e0100000040040a00000000", "0100000000000700" "020000000c0007007e0100080009040a00050000");
