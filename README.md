@@ -17,6 +17,10 @@ Changed here (December 2026): the name, a new home screen, and Software Update l
   where they were, and apps made for wup-homebrew work unchanged.
 - An older drc_selene, or wup-homebrew, doesn't show the apps kept there until you install this version again.
 
+**Touch**
+- The whole menu works by touch as well as with the buttons: tap an app to open it, swipe lists, slide the brightness.
+- The buttons named at the bottom of each screen can be tapped too.
+
 The rest of this page is the original's.
 
 Custom firmware for the **Wii U GamePad** (model WUP-010), side by side with Nintendo's. Hold **A** at power-on and

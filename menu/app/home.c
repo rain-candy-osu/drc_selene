@@ -68,6 +68,7 @@ static void card(lv_obj_t *strip, int i, const char *text, const void *icon, con
         lv_obj_set_style_outline_width(c, 5, on[k]); lv_obj_set_style_outline_color(c, lv_color_hex(0x35d0e0), on[k]);
         lv_obj_set_style_outline_opa(c, LV_OPA_COVER, on[k]); lv_obj_set_style_translate_y(c, -6, on[k]);
     }
+    lv_obj_set_style_opa(c, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_t *slot = box(c); lv_obj_set_size(slot, 80, 80); lv_obj_align(slot, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_remove_flag(slot, LV_OBJ_FLAG_CLICKABLE);
     picture(slot, icon, symbol, 1);

@@ -46,9 +46,10 @@ static void show(void) {                           /* build stack[depth] again a
     lv_group_remove_all_objs(g);
     status = battery = clk = 0;
     bright_row = NULL;
-    { int remote = 0; for (int k = 0; k <= depth; k++) remote |= remote_owns(stack[k]);
-      wup_lvgl_touch_enable(remote); }             /* (the buttons only; the TV remote, and what it opens, is touched) */
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     stack[depth](scr);
+    if (stack[depth] != kb_screen)                  /* (a finger selects by tapping, on_touch: not where a scroll starts) */
+        for (uint32_t i = 0; i < lv_group_get_obj_count(g); i++) lv_obj_remove_flag(lv_group_get_obj_by_index(g, i), LV_OBJ_FLAG_CLICK_FOCUSABLE);
     status_text();
     lv_obj_t *f = stack[depth] != kb_screen && focus_at[depth] < (int)lv_group_get_obj_count(g) ? lv_group_get_obj_by_index(g, (uint32_t)focus_at[depth]) : 0;
     if (!f && lv_group_get_obj_count(g)) f = lv_group_get_obj_by_index(g, 0);
@@ -68,6 +69,24 @@ static void on_group_focus(lv_group_t *g) {
     uint32_t n = lv_group_get_obj_count(g);         /* (rows below it that only show something, like Storage) */
     if (f && n && lv_group_get_obj_by_index(g, n - 1) == f) lv_obj_scroll_to_y(lv_obj_get_parent(f), LV_COORD_MAX, quiet ? LV_ANIM_OFF : LV_ANIM_ON);
 }
+/* a tap: the row or card tapped is selected (then its own handler acts), with the buttons' click. The TV remote and
+   the keyboard have their own */
+static uint32_t scrolled;                          /* when a list last moved */
+static void on_scroll(lv_event_t *e) { (void)e; scrolled = lv_tick_get(); }
+static void on_touch(lv_event_t *e) {
+    static lv_point_t from; static int stops;
+    lv_obj_t *o = lv_event_get_param(e);
+    lv_point_t p; lv_indev_get_point(wup_lvgl_touch(), &p);
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) { from = p; stops = scrolled && lv_tick_elaps(scrolled) < 60; return; }
+    if (!o || remote_owns(stack[depth]) || stack[depth] == kb_screen) return;
+    if (stops || LV_ABS(p.x - from.x) > 24 || LV_ABS(p.y - from.y) > 24) {   /* (it stopped a moving list, or slid away: no tap) */
+        lv_indev_stop_processing(wup_lvgl_touch()); return;
+    }
+    if (lv_obj_get_group(o) == lv_group_get_default()) { quiet = 1; lv_group_focus_obj(o); quiet = 0; }
+    if (lv_obj_get_event_count(o)) sound_click();
+}
+static unsigned tapped;                            /* the hint bar's buttons tapped (ui_step takes them as pressed) */
+static void on_hint(lv_event_t *e) { tapped |= (unsigned)(uintptr_t)lv_event_get_user_data(e); }
 static void defer(void (*f)(void)) { deferred = f; }
 /* Slow work (the network, the flash, a key derived from a password) on a thread of its own, below the screen's in
    priority (now above: see job_start): the screen goes on drawing while it runs, and a spinner keeps turning (it stalled whenever the work ran
@@ -105,7 +124,8 @@ static void job_wait(void) {                       /* (a quiet one, before somet
 #define HUD 20                                     /* the size of everything in the bars: button badges, Wi-Fi, battery */
 #define TITLE_H 64                                 /* the title bar's height */
 #define HINTS_H 44                                 /* the hint bar's */
-/* the hints at the bottom right: "B Back    A Select" -> for each, the button as a round badge, then what it does */
+/* the hints at the bottom right: "B Back    A Select" -> for each, the button as a round badge, then what it does; tapped,
+   it is that button */
 static void hint_bar(lv_obj_t *scr, const char *hints) {
     lv_color_t ink = M.cfg.light ? lv_color_hex(0x202124) : lv_color_hex(0xf2f2f2), paper = M.cfg.light ? lv_color_white() : lv_color_hex(0x15171a);
     lv_obj_t *bar = lv_obj_create(scr);
@@ -122,8 +142,15 @@ static void hint_bar(lv_obj_t *scr, const char *hints) {
         p++; while (*p == ' ') p++;
         while (*p && !(p[0] == ' ' && p[1] == ' ') && n < 31) what[n++] = *p++;
         what[n] = 0; while (*p == ' ') p++;
-        lv_obj_t *badge = lv_obj_create(bar);
-        lv_obj_remove_style_all(badge);
+        lv_obj_t *hint = lv_obj_create(bar);
+        lv_obj_remove_style_all(hint); lv_obj_remove_flag(hint, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICK_FOCUSABLE);
+        lv_obj_set_size(hint, LV_SIZE_CONTENT, LV_PCT(100)); lv_obj_set_style_pad_column(hint, 6, 0); lv_obj_set_ext_click_area(hint, 6);
+        lv_obj_set_flex_flow(hint, LV_FLEX_FLOW_ROW); lv_obj_set_flex_align(hint, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_opa(hint, LV_OPA_50, LV_STATE_PRESSED);
+        unsigned button = key[0] == 'A' ? WUP_A : key[0] == 'B' ? WUP_B : key[0] == 'X' ? WUP_X : key[0] == 'Y' ? WUP_Y : key[0] == '+' ? WUP_PLUS : WUP_MINUS;
+        lv_obj_add_event_cb(hint, on_hint, LV_EVENT_CLICKED, (void *)(uintptr_t)button);
+        lv_obj_t *badge = lv_obj_create(hint);
+        lv_obj_remove_style_all(badge); lv_obj_remove_flag(badge, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_size(badge, HUD, HUD); lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(badge, ink, 0); lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
         if (key[0] == '+' || key[0] == '-') {        /* (drawn, not a glyph: the font's sit low, and small) */
@@ -137,7 +164,7 @@ static void hint_bar(lv_obj_t *scr, const char *hints) {
             lv_obj_t *k = lv_label_create(badge);
             lv_label_set_text(k, key); lv_obj_set_style_text_font(k, &inter_hud, 0); lv_obj_set_style_text_color(k, paper, 0); lv_obj_align(k, LV_ALIGN_CENTER, 0, 0);
         }
-        lv_obj_t *t = lv_label_create(bar);
+        lv_obj_t *t = lv_label_create(hint);
         lv_label_set_text(t, what); lv_obj_set_style_text_font(t, &inter_16, 0); lv_obj_set_style_text_opa(t, LV_OPA_70, 0);
         lv_obj_set_style_pad_right(t, 16, 0);
     }
@@ -218,6 +245,7 @@ static lv_obj_t *page(lv_obj_t *scr, const char *title, const char *hints) {
     status_box(bar);
     lv_obj_t *list = lv_list_create(scr);
     lv_obj_set_width(list, LV_PCT(100)); lv_obj_set_flex_grow(list, 1);
+    lv_obj_add_event_cb(list, on_scroll, LV_EVENT_SCROLL, NULL);
     lv_obj_set_style_radius(list, 0, 0); lv_obj_set_style_border_width(list, 0, 0); lv_obj_set_style_pad_hor(list, 24, 0);
     /* One fill under the list instead of three: the theme filled the screen (grey), the list (white) and every row
        (white) on each frame of a scroll, and filling was two thirds of the time. Now the screen has the list's colour,
@@ -633,8 +661,8 @@ static void on_wifi(lv_event_t *e) { (void)e; nnets = -1; push(wifi_screen); }
 static void on_theme(lv_event_t *e) { (void)e; M.cfg.light = !M.cfg.light; menu_save(); apply_theme(); show(); }
 static void on_sounds(lv_event_t *e) { (void)e; M.cfg.sound_off = !M.cfg.sound_off; menu_save(); show(); }
 /* Brightness: five levels (20 % to 100 %; the setting is kept in tens, an older one shown at its nearest level), as
-   five bars rising to the right of the row, those up to the level filled. A bar tapped, left and right (the row
-   selected), or A (one up, then round to 1) set it; it changes at once */
+   five bars rising to the right of the row, those up to the level filled. A finger on the bars (tapped, or slid along
+   them), left and right (the row selected), or A (one up, then round to 1) set it; it changes at once */
 static lv_obj_t *bright_bar[5];
 static int bright_level(void) { int l = (M.cfg.brightness + 1) / 2; return l < 1 ? 1 : l > 5 ? 5 : l; }
 static void bright_paint(void) {
@@ -646,14 +674,24 @@ static void bright_paint(void) {
         lv_obj_set_style_bg_opa(bright_bar[i], lit ? LV_OPA_COVER : on ? LV_OPA_40 : LV_OPA_30, 0);
     }
 }
-static void bright_set(int level) {
+static int bright_unsaved;
+static void bright_show(int level) {
     if (level < 1) level = 1; if (level > 5) level = 5;
     if (level == bright_level()) return;
-    M.cfg.brightness = (uint8_t)(level * 2); hw_backlight(M.cfg.brightness * 10); menu_save();
+    M.cfg.brightness = (uint8_t)(level * 2); hw_backlight(M.cfg.brightness * 10); bright_unsaved = 1;
     sound_click(); bright_paint();
 }
+static void bright_save(void) { if (bright_unsaved) { bright_unsaved = 0; menu_save(); } }
+static void bright_set(int level) { bright_show(level); bright_save(); }
 static void on_bright(lv_event_t *e) { (void)e; bright_set(bright_level() == 5 ? 1 : bright_level() + 1); }
-static void on_bright_bar(lv_event_t *e) { bright_set((int)(intptr_t)lv_event_get_user_data(e)); }
+static void on_bright_bars(lv_event_t *e) {         /* (saved when the finger leaves: a save takes a quarter of a second) */
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) { bright_save(); return; }
+    if (c != LV_EVENT_PRESSING) return;
+    lv_point_t p; lv_indev_get_point(lv_event_get_indev(e), &p);
+    lv_area_t a; lv_obj_get_coords(lv_event_get_target(e), &a);
+    bright_show(p.x < a.x1 ? 1 : (p.x - a.x1 + 3) / 18 + 1);   /* (a bar and its gap: 18) */
+}
 static void on_bright_state(lv_event_t *e) { (void)e; bright_paint(); }
 static void on_share(lv_event_t *e) { (void)e; M.cfg.share_off = !M.cfg.share_off; menu_save(); show(); }
 static void share_pw_done(void) { menu_share_password(kb_text); memset(kb_text, 0, sizeof kb_text); pop(); wup_notice("Password Set", 1); }
@@ -682,11 +720,11 @@ static void settings_screen(lv_obj_t *scr) {
     lv_obj_remove_style_all(bars); lv_obj_set_size(bars, 5 * 12 + 4 * 6, 26); lv_obj_remove_flag(bars, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(bars, LV_FLEX_FLOW_ROW); lv_obj_set_flex_align(bars, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
     lv_obj_set_style_pad_column(bars, 6, 0);
+    lv_obj_remove_flag(bars, LV_OBJ_FLAG_CLICK_FOCUSABLE); lv_obj_set_ext_click_area(bars, 15); lv_obj_add_event_cb(bars, on_bright_bars, LV_EVENT_ALL, NULL);
     for (int i = 0; i < 5; i++) {
         lv_obj_t *br = bright_bar[i] = lv_obj_create(bars);
         lv_obj_remove_style_all(br); lv_obj_set_size(br, 12, 10 + i * 4); lv_obj_set_style_radius(br, 4, 0);
-        lv_obj_add_flag(br, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_ext_click_area(br, 8);
-        lv_obj_add_event_cb(br, on_bright_bar, LV_EVENT_CLICKED, (void *)(intptr_t)(i + 1));
+        lv_obj_remove_flag(br, LV_OBJ_FLAG_CLICKABLE);
     }
     lv_obj_add_event_cb(bright_row, on_bright_state, LV_EVENT_FOCUSED, NULL);
     lv_obj_add_event_cb(bright_row, on_bright_state, LV_EVENT_DEFOCUSED, NULL);
@@ -1135,6 +1173,7 @@ static void home_screen(lv_obj_t *scr) {
         items[i] = (home_item_t){ a->name, a->author, a->version, a->description, i < ICONS ? icon[i] : NULL };
     }
     home_view(l, items, apps_count, home_sel, M.cfg.light, M.fs_ok ? "No Apps Installed" : "Storage Not Available", on_app, on_focus);
+    lv_obj_add_event_cb(lv_obj_get_child(l, -1), on_scroll, LV_EVENT_SCROLL, NULL);   /* (the cards) */
 }
 
 /* ---- Storage (Settings): how the storage is used, as a bar in colours (apps, their data, the system, free), and the
@@ -1307,6 +1346,8 @@ void ui_start(int selected, unsigned flags) {
     if (apps_to_move()) { moving = 1; bg(move_work, move_done); }
     if (flags & WUP_HO_STREAMER) { stack[1] = streamer_screen; focus_at[1] = 0; depth = 1; }   /* (it ended: ready for the next) */
     sound_init(); lv_group_set_focus_cb(lv_group_get_default(), on_group_focus);
+    lv_indev_add_event_cb(wup_lvgl_touch(), on_touch, LV_EVENT_PRESSED, NULL);
+    lv_indev_add_event_cb(wup_lvgl_touch(), on_touch, LV_EVENT_CLICKED, NULL);
     wup_alert_sound = sound_note;
     show();
     sys_power(&M.power); status_text();
@@ -1314,7 +1355,7 @@ void ui_start(int selected, unsigned flags) {
 int ui_selected(void) { return home_sel; }
 void ui_step(void) {
     static unsigned held = ~0u; static int ticks; static char had_ip;
-    unsigned b = wup_buttons(), pressed = b & ~held; held = b;
+    unsigned b = wup_buttons(), pressed = b & ~held, tap = tapped; held = b; tapped = 0;
     if (job_state == 2) { held = wup_buttons(); job_finish(); return; }
     if (job_state == 1) {                          /* working: the bar, if it has one; no buttons (but for a quiet job) */
         if (job_pct >= 0) {
@@ -1332,6 +1373,10 @@ void ui_step(void) {
     if (remote_owns(stack[depth])) {               /* the TV remote: touch only; TV closes it, B goes back */
         if (pressed & WUP_TV) { ui_home(); return; }
         pressed &= WUP_B;
+    }
+    pressed |= tap;
+    if ((tap & WUP_A) && stack[depth] != update_screen && lv_group_get_focused(lv_group_get_default())) {   /* (the button's own A is LVGL's) */
+        lv_obj_send_event(lv_group_get_focused(lv_group_get_default()), LV_EVENT_CLICKED, NULL); return;
     }
     if (!depth && (pressed & WUP_TV)) { push(remote_screen); return; }
     if (pressed & WUP_A) sound_click();

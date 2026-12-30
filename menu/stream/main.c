@@ -459,6 +459,7 @@ static void tick(u32 now) {                               /* every 1-2 ms */
    stream), Disconnect (the stream ends; the game goes on). While it shows the computer gets no picture or sound and
    reads the controls as let go. Touch, the D-pad and A; B and HOME: Resume. */
 static int menu_sel, quitting;
+static int finger;                                       /* the item a finger went down on; -1 beside them, -2 no finger */
 static u32 quit_ms;
 enum { M_RESUME, M_QUIT, M_LEAVE };
 #define MB_W 380
@@ -483,7 +484,7 @@ static void menu_open(void) {
     gfx_brightness(0); level = 0;
     if (shown) wup_video_close();
     von = sync = shown = 0; need_idr = 1;
-    menu_on = 1; menu_sel = 0; quitting = 0;
+    menu_on = 1; menu_sel = 0; quitting = 0; finger = -1;   /* (one down already is the game's) */
     menu_draw(); gfx_fade(0, 256);
 }
 static void menu_resume(void) {                           /* the picture again: dark, then the decoder from a keyframe */
@@ -496,7 +497,13 @@ static int menu_step(unsigned pressed, u32 now) {         /* 1: leave the stream
         if (now - quit_ms > 250) { u8 m[4] = { 'E', 1 }; send_peer(m, 4); quit_ms = now; }
         return 0;
     }
-    int pick = -1;                                        /* (the buttons only) */
+    int pick = -1, x, y;
+    static int at;                                        /* the item under the finger: chosen where it is lifted */
+    if (wup_touch(&x, &y)) {
+        at = -1;
+        for (int i = 0; i < n; i++) if (x >= (GFX_W - MB_W) / 2 && x < (GFX_W + MB_W) / 2 && y >= item_y(i, n) && y < item_y(i, n) + MB_H) at = i;
+        if (finger == -2) { finger = at; if (at >= 0 && at != menu_sel) { menu_sel = at; menu_draw(); } }
+    } else { if (finger >= 0 && at == finger) pick = finger; finger = -2; }
     if ((pressed & WUP_UP) && menu_sel > 0) { menu_sel--; menu_draw(); }
     if ((pressed & WUP_DOWN) && menu_sel < n - 1) { menu_sel++; menu_draw(); }
     if (pressed & WUP_A) pick = menu_sel;
