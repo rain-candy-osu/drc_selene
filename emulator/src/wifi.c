@@ -180,7 +180,7 @@ static void dongle_event_full(uint32_t type, uint32_t status, uint32_t reason, u
 /* Ethernet frames to/from the firmware (SDPCM channel 2, BDC header) */
 void net_from_pad(const uint8_t *eth, int len);
 void wifi_net_inject(const uint8_t *eth, int len) {
-    static uint8_t f[2048];
+    static uint8_t f[2400];
     if (len > (int)sizeof f - 4) return;
     f[0] = 0x20; f[1] = 0; f[2] = 0; f[3] = 0;
     memcpy(f + 4, eth, len);

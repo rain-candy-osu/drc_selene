@@ -53,9 +53,10 @@ unsigned wup_netif_rand(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng <
 
 
 /* ---- receive: the radio driver's task -> ring */
+#define FRAME_IN (14 + 2304)                             /* what 802.11 carries: the Wii U sends more than Ethernet's 1500 */
 static void ring_put(const u8 *data, u32 len) {
     u32 need = (6 + len + 3) & ~3u, wr = r_wr, rd = r_rd;
-    if (data && len && len <= 1536) {
+    if (data && len && len <= FRAME_IN) {
         if (wr + need + 4 > WUP_NETIF_RING) {                 /* no room before the end: wrap (if the reader left room) */
             if (rd > wr || rd <= need) { st.rx_dropped++; goto out; }
             *(u32 *)(ring + wr) = 0xffffffffu; wr = 0;

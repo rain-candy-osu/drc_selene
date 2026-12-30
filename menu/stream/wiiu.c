@@ -76,7 +76,7 @@ static void video_in(const u8 *p, u32 len) {
 
 /* packets in their order: one that comes early waits for those before it, up to 12 ms or WIN packets */
 #define WIN 32
-#define PKT 1500
+#define PKT (16 + 2048)                                   /* (their size has 11 bits) */
 static u8 *wait_d; static u16 wait_n[WIN]; static u32 vnext, hole_ms; static int nwait, vstarted;
 static void video_next(void) {                            /* the next in order, there or given up */
     u32 i = vnext % WIN;

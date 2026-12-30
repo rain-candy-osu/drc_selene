@@ -42,16 +42,16 @@ int wup_video_open(void) { return 0; }
 int wup_video_need_key(void) { return need; }
 int wup_video_frame(const void *d, unsigned n, int key) { const u8 *p = d; assert(n == 3000); for (int i = 0; i < 3000; i++) assert(p[i] == (u8)(p[0] + i * 13)); got[ngot++] = p[0] | key << 8; return 0; }
 static u32 sq = 1020;                                     /* (the count wraps in the first frames) */
-static u32 now = 1; static int swap; static u8 held[16 + 1400];
+static u32 now = 1; static int swap; static u8 held[16 + 2047];
 static void send_frame(int id, int key, int lose) {       /* lose: a bit per packet */
     for (int i = 0; i < 3; i++, sq = (sq + 1) & 1023) {
-        u8 b[16 + 1400] = { 0 }; int n = i < 2 ? 1400 : 200;
+        u8 b[16 + 2047] = { 0 }; int n = i == 0 ? 2047 : i == 1 ? 753 : 200, at = i == 0 ? 0 : i == 1 ? 2047 : 2800;   /* (2047: the longest) */
         b[0] = (u8)(0xf0 | sq >> 8); b[1] = (u8)sq; b[2] = (u8)((i == 0 ? 0x40 : i == 2 ? 0x10 : 0) | 8 | n >> 8); b[3] = (u8)n; if (key) b[8] = 0x80;
-        for (int j = 0; j < n; j++) b[16 + j] = (u8)(id + (i * 1400 + j) * 13);
+        for (int j = 0; j < n; j++) b[16 + j] = (u8)(id + (at + j) * 13);
         if (lose >> i & 1) continue;
         if (swap && i == 1) { __builtin_memcpy(held, b, sizeof b); continue; }     /* (the 2nd packet after the 3rd) */
         video(b, 16u + (u32)n, now);
-        if (swap && i == 2) video(held, 16 + 1400, now + 3);
+        if (swap && i == 2) video(held, 16 + 753, now + 3);
     }
     now += 16; video_wait(now); now += 16; video_wait(now);
 }

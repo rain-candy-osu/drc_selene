@@ -68,8 +68,8 @@ static uint16_t csum(const uint8_t *p, int n, uint32_t s) {
 
 /* build Ethernet + IPv4 + UDP from the console to the pad */
 static void send_udp(uint16_t sport, uint16_t dport, const uint8_t *data, int dlen, const uint8_t *dst_ip, const uint8_t *dst_mac) {
-    static uint8_t f[2048];
-    if (dlen > 1472) return;
+    static uint8_t f[2400];
+    if (dlen > 2272) return;                    /* (802.11 carries 2304 bytes, and the console uses them: its sound is 1672) */
     static uint16_t ipid;
     memcpy(f, dst_mac, 6); memcpy(f + 6, wifi_bssid, 6); f[12] = 0x08; f[13] = 0x00;
     uint8_t *ip = f + 14;
