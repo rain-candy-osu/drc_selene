@@ -18,6 +18,11 @@ It writes what `tools/mkflash.py` lists, each 4 KB sector erased, written and re
 server's `fw` command): the menu and the kernel (headers last), the early hook, and last the 4-byte branch to it.
 Sectors that already hold the new bytes are skipped, so the same command updates.
 
+### A full backup over Wi-Fi
+
+With Developer Mode on, reading only: `WUP_PORT=tcp:PAD_IP python3 tools/backup.py FOLDER`. It keeps the flash as it is
+(`flash.bin`) and with Nintendo's start-up put back (`stock.bin`). Keep both private, and turn Developer Mode off after.
+
 ## Over UART (soldering)
 
 The tools are in `tools/flash/`. Everything for backing up and flashing a real GamePad over its UART-boot pads: wuptool (the payload

@@ -22,7 +22,7 @@ import os, sys, time, zlib
 try:
     import serial
 except ImportError:
-    sys.exit('pip3 install pyserial')
+    serial = None        # (only a UART needs it)
 
 DEFAULT_PORT = os.environ.get('WUP_PORT', '/dev/cu.usbserial-0001')   # or tcp:IP (the menu's debug server)
 CHUNK = 0x10000          # per rb/wb/fr transfer (monitor buffer is 0x20000)
@@ -51,6 +51,7 @@ class _Tcp:
 class WupMon:
     def __init__(self, port=DEFAULT_PORT, log=None, timeout=5.0):
         self.tcp = port.startswith('tcp:')
+        if not self.tcp and not serial: sys.exit('pip3 install pyserial')
         self.s = _Tcp(port[4:]) if self.tcp else serial.Serial(port, 115200, timeout=0.05)
         self.timeout = timeout
         self.buf = b''
