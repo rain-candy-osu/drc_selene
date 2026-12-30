@@ -221,7 +221,7 @@ const char *menu_install_received(int run) {
     snprintf(path, sizeof path, "/apps/%s", s); lfs_mkdir(&fs_lfs, path);
     snprintf(path, sizeof path, "/apps/%s/%s.wup", s, s);
     fs_remove(path);
-    if (lfs_rename(&fs_lfs, WUPLINK_STREAM_PATH, path)) { fs_remove(WUPLINK_STREAM_PATH); return "The app couldn't be stored on the GamePad."; }
+    if (fs_rename(WUPLINK_STREAM_PATH, path)) { fs_remove(WUPLINK_STREAM_PATH); return "The app couldn't be stored on the GamePad."; }
     apps_scan();
     return run ? menu_start(path) : 0;
 }
@@ -255,6 +255,7 @@ int menu_reset(void (*tick)(void)) {
     sound_off();
     int r = M.fs_ok ? wipe("/", 0, tick) : -1;
     if (r) r = fs_erase(tick) ? -1 : 0;                /* (no filesystem to walk: a new, empty one) */
+    if (fs_extra_erase()) r = -1;
     r |= config_erase() ? -2 : 0;
     printf("[menu] reset %d\n", r);
     return r;

@@ -30,7 +30,7 @@ static u8 hdr[20 + 64]; static u32 hdr_got, hdr_need = 20;
 static u32 want_crc;
 
 /* room for an app of n bytes, beside what is stored (littlefs keeps a little for its own records: 16 KB spare) */
-static int room_for(u32 n) { u32 size = fs_size_kb(), used = fs_used_kb(); return used + n / 1024 + 1 + 16 <= size; }
+static int room_for(u32 n) { return n / 1024 + 1 + 16 <= fs_free_kb(); }
 static void reply(u32 v) { if (conn) { tcp_write(conn, &v, 4, TCP_WRITE_FLAG_COPY); tcp_output(conn); } }
 static void drop_conn(void) {
     if (!conn) return;
@@ -74,7 +74,7 @@ static void take(struct pbuf *p) {                     /* (the menu's thread, un
                     st.to_file = 1;
                     if (fs_ok()) fs_remove(WUPLINK_STREAM_PATH);   /* (one left from a transfer that broke off) */
                     if (fs_ok() && !room_for(st.total)) { reply(5); st.state = WUP_ERROR; st.error = "Not enough storage on the GamePad"; break; }
-                    if (st.to_file && (!fs_ok() || fs_stream_open(WUPLINK_STREAM_PATH))) { reply(1); st.state = WUP_ERROR; st.error = "Storage is not available"; break; }
+                    if (st.to_file && (!fs_ok() || fs_stream_open(WUPLINK_STREAM_PATH, st.total))) { reply(1); st.state = WUP_ERROR; st.error = "Storage is not available"; break; }
                     st.done = 0; st.crc = 0; st.state = WUP_RECEIVING;
                     reply(0);
                 }

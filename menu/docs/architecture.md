@@ -56,6 +56,7 @@ Lang2 0x1100000, TVcode 0x1900000, Screen1/2 0x1B00000 / 0x1B80000, Service 0x1C
 | 0xD2000-0xFFFFF | free (184 KB, for either to grow into) |
 | 0x10000 / 0x11000 | the menu's slot (to 0xAFFFF, 636 KB; version 1 kept its loader and its menu here): header `{"WMNU", stored size, crc32, inflated size, stamp}` / menu image |
 | 0x900000-0x10FFFFF or 0x1100000-0x18FFFFF | littlefs (8 MB: `/apps`, app data) in whichever of **Lang1 / Lang2** the pad does not use for its message screens (below) |
+| 0x1A10000-0x1BFFFFF, 0x1E60000-0x1FCFFFF, and the last 0x120000 of the language copy in use | the extra storage: a second littlefs (4.5 MB in one) for the apps' .wup files, under the same paths (`extra_mount` in `libwup/src/fs.c`; only made where all of it is blank; test: `menu/tools/test_extra.py`) |
 
 Everything of ours but the three changes in Product1 is in the gap 0x10000-0xFFFFF, which stock leaves blank.
 Version 1 changed LVC_ + 0x63a0e (a `bl` to its hook); installing version 2 puts Nintendo's instruction back there.

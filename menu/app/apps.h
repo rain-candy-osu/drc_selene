@@ -10,6 +10,8 @@ int apps_load_icon(int i, void *dst);         /* 1 = WUP_ICON x WUP_ICON RGB565 
 int apps_remove(int i);
 void apps_sizes(int i, uint32_t *app, uint32_t *data);   /* bytes: its .wup; the rest of its folder (its data) */
 uint32_t apps_tree_bytes(const char *dir);              /* bytes of all files under dir */
+int apps_to_move(void);                                 /* 1: an app can go to the extra storage; */
+void apps_move(void);                                   /*    they go (seconds; after apps_scan) */
 int apps_delete(int i);                                 /* the app and its folder (its data): 0, or < 0 */
 static inline char *strcat_(char *d, const char *s) { char *o = d; while (*d) d++; while ((*d++ = *s++)) continue; return o; }
 static inline char *strncat_(char *d, const char *s, int cap) {   /* append within cap characters */

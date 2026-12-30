@@ -1009,6 +1009,7 @@ static void st_act_work(void) {                    /* (bg) */
     catalog_idle = NULL;
     catalog_pkg *p = &catalog[st_pick];
     st_act_err = st_removing ? catalog_remove(p) : catalog_install(p, st_progress);
+    if (!st_act_err && !st_removing) { apps_scan(); apps_move(); }
 }
 static void st_act_done(void) {
     catalog_pkg *p = &catalog[st_pick];
@@ -1115,7 +1116,9 @@ static void on_app(lv_event_t *e) {
     if (err) { static char t[64]; snprintf(t, sizeof t, "\"%s\" Can't Be Opened", apps_list[home_sel].name); wup_alert(t, err, "OK", NULL, NULL, 0); }
 }
 static void on_focus(lv_event_t *e) { home_sel = (int)(intptr_t)lv_event_get_user_data(e); }
+static int moving;                                 /* apps are going to the extra storage (move_work) */
 static void home_screen(lv_obj_t *scr) {
+    if (moving) { busy(page(scr, "drc_selene", ""), "Making Room\xE2\x80\xA6", "Moving apps to the extra storage. Keep the GamePad on.", NULL, NULL); return; }
     lv_obj_t *l = page(scr, "drc_selene", apps_count ? "+ App Store    - Stream    X Settings    A Open" : "+ App Store    - Stream    X Settings");
     for (int i = 0; i < ICONS; i++) {              /* (an app gone, or another in its place: its icon made again) */
         const char *now = i < apps_count && apps_list[i].icon_off ? apps_list[i].path : "";
@@ -1263,6 +1266,10 @@ static void stor_app_screen(lv_obj_t *scr) {
 }
 static void on_storage(lv_event_t *e) { (void)e; stor_compute(); push(storage_screen); }
 
+/* ---- apps to the extra storage: at the start, when there are some (those from before it, or copied over file sharing) */
+static void move_work(void) { apps_move(); }
+static void move_done(void) { moving = 0; show(); }
+
 /* ---- the menu's loop */
 static void status_text(void) {
     char t[24];
@@ -1297,6 +1304,7 @@ void ui_start(int selected, unsigned flags) {
     focus_at[0] = home_sel;
     apply_theme();
     stack[0] = home_screen; depth = 0;
+    if (apps_to_move()) { moving = 1; bg(move_work, move_done); }
     if (flags & WUP_HO_STREAMER) { stack[1] = streamer_screen; focus_at[1] = 0; depth = 1; }   /* (it ended: ready for the next) */
     sound_init(); lv_group_set_focus_cb(lv_group_get_default(), on_group_focus);
     wup_alert_sound = sound_note;

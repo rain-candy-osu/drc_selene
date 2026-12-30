@@ -11,6 +11,12 @@ Changed here (December 2026): the name, a new home screen, and Software Update l
 - While an app runs, the kernel lets it write to the app storage only. This stops mistakes, not a malicious app.
 - To remove it: Remove in the installer on the Wii U, or a backup over UART (menu/docs/install.md). Make the backup first.
 
+**Storage: 12.5 MB instead of 8**
+- Another 4.5 MB is used where Nintendo's partitions are blank, and only if every byte there is blank on your GamePad.
+- The apps themselves go there, so games and saves have the original 8 MB to themselves. Saves and other files stay
+  where they were, and apps made for wup-homebrew work unchanged.
+- An older drc_selene, or wup-homebrew, doesn't show the apps kept there until you install this version again.
+
 The rest of this page is the original's.
 
 Custom firmware for the **Wii U GamePad** (model WUP-010), side by side with Nintendo's. Hold **A** at power-on and

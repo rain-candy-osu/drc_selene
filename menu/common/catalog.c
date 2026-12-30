@@ -81,11 +81,11 @@ static int dl_file(void *arg, const uint8_t *d, size_t n, long long total) {
     return 0;
 }
 int catalog_download(const char *url, uint32_t size_kb, void (*progress)(int)) {
-    if ((uint64_t)size_kb + 64 > fs_size_kb() - fs_used_kb()) return CATALOG_ESPACE;
+    if ((uint64_t)size_kb + 64 > fs_free_kb()) return CATALOG_ESPACE;
     int r = ready();
     if (r) return r;
     lfs_mkdir(&fs_lfs, "/.get");
-    int o_ = fs_stream_open(ZIP_FILE);
+    int o_ = fs_stream_open(ZIP_FILE, size_kb * 1024);
     if (o_) { { char l[64]; snprintf(l, sizeof l, "[catalog] the download's file: %d\n", o_); wup_log(l); } return CATALOG_EWRITE; }
     dl_t f = { .progress = progress };
     wup_https_opts o = opts();
@@ -258,7 +258,7 @@ const char *catalog_icon(const catalog_pkg *p) {
         lfs_dir_close(&fs_lfs, &dir);
     }
     snprintf(url, sizeof url, "%s/packages/%s/icon.png", catalog_repo(p->repo), p->name);
-    if (fs_stream_open(path)) return NULL;
+    if (fs_stream_open(path, 0)) return NULL;
     wup_https_opts o = opts();
     int r = wup_https_get(url, &o, icon_file, NULL);
     int closed = fs_stream_close();
@@ -277,11 +277,11 @@ static int to_file(void *arg, const uint8_t *d, size_t n, long long total) {
 }
 int catalog_fetch(const catalog_pkg *p, void (*progress)(int)) {
     char url[256]; snprintf(url, sizeof url, "%s/zips/%s.zip", catalog_repo(p->repo), p->name);
-    if ((uint64_t)p->filesize_kb + 64 > fs_size_kb() - fs_used_kb()) return CATALOG_ESPACE;   /* (the zip, then its files) */
+    if ((uint64_t)p->filesize_kb + 64 > fs_free_kb()) return CATALOG_ESPACE;   /* (the zip, then its files) */
     int r = ready();
     if (r) return r;
     lfs_mkdir(&fs_lfs, "/.get");
-    if (fs_stream_open(ZIP_FILE)) return CATALOG_EWRITE;
+    if (fs_stream_open(ZIP_FILE, p->filesize_kb * 1024)) return CATALOG_EWRITE;
     fetch_t f = { .progress = progress }; br_md5_init(&f.md5);
     wup_https_opts o = opts();
     r = wup_https_get(url, &o, to_file, &f);
@@ -377,10 +377,10 @@ static void mkdirs(const char *path) {                /* the folders above a fil
 }
 typedef struct { char manifest[2048]; size_t mn; char path[136]; } inst_t;
 static int put_begin(void *arg, const char *path, uint32_t size) {
-    inst_t *x = arg; (void)size;
+    inst_t *x = arg;
     snprintf(x->path, sizeof x->path, "/%s", path);
     mkdirs(x->path);
-    if (fs_stream_open(x->path)) return CATALOG_EWRITE;
+    if (fs_stream_open(x->path, size)) return CATALOG_EWRITE;
     x->mn += (size_t)snprintf(x->manifest + x->mn, sizeof x->manifest - x->mn, "U: %s\n", path);
     return 0;
 }
@@ -406,7 +406,7 @@ int catalog_install(const catalog_pkg *p, void (*progress)(int)) {
                 fs_remove(path);
                 for (char *e; (e = strrchr(path, '/')) && e != path; ) {   /* (its emptied folders, not /apps itself) */
                     *e = 0;
-                    if (!strchr(path + 1, '/') || lfs_remove(&fs_lfs, path)) break;
+                    if (!strchr(path + 1, '/') || fs_remove(path)) break;
                 }
             }
         }

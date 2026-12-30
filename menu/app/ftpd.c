@@ -75,6 +75,7 @@ typedef struct {
     char line[512]; int line_n;
     int op; u32 op_t, last;
     lfs_file_t f; u8 fbuf[256]; struct lfs_file_config fcfg; int fopen;
+    lfs_t *fs; char list_path[PATHN];                    /* what f and dir are open in; the folder listed, or the file uploaded */
     lfs_dir_t dir; int dopen; char list_one[64]; long list_size; int list_dir;   /* LIST of one file / its folder */
     u8 buf[1460]; int buf_n, buf_off;
 } sess_t;
@@ -114,13 +115,13 @@ static int hidden(const char *p) { return !strncmp(p, "/config", 7) && (!p[7] ||
 static int stat_(const char *p, struct lfs_info *i) {
     if (hidden(p)) return -1;
     if (!strcmp(p, "/")) { i->type = LFS_TYPE_DIR; i->size = 0; return 0; }
-    return lfs_stat(&fs_lfs, p, i);
+    return lfs_stat(fs_at(p), p, i);
 }
 static void note_change(const char *p) { if (!strncmp(p, "/apps", 5)) apps_dirty = 1; }
 
 static void end_op(sess_t *s) {
-    if (s->fopen) { lfs_file_close(&fs_lfs, &s->f); s->fopen = 0; }
-    if (s->dopen) { lfs_dir_close(&fs_lfs, &s->dir); s->dopen = 0; }
+    if (s->fopen) { lfs_file_close(s->fs, &s->f); s->fopen = 0; }
+    if (s->dopen) { lfs_dir_close(s->fs, &s->dir); s->dopen = 0; }
     if (s->data) { io_close(s->data); s->data = 0; }
     s->op = OP_NONE; s->buf_n = s->buf_off = 0;
 }
@@ -194,7 +195,8 @@ static void command(sess_t *s, char *cmd, char *arg) {
         if (!resolve(s->cwd, *arg ? arg : ".", P) || stat_(P, &info)) { reply(s, "550 Not found."); return; }
         s->list_one[0] = 0;
         if (info.type == LFS_TYPE_DIR) {
-            if (lfs_dir_open(&fs_lfs, &s->dir, P)) { reply(s, "550 Not found."); return; }
+            s->fs = &fs_lfs; strcpy(s->list_path, P);
+            if (lfs_dir_open(s->fs, &s->dir, P)) { reply(s, "550 Not found."); return; }
             s->dopen = 1; s->list_dir = !strcmp(P, "/");
         } else { int k = 0; for (; info.name[k] && k < (int)sizeof s->list_one - 1; k++) s->list_one[k] = info.name[k]; s->list_one[k] = 0; s->list_size = (long)info.size; }
         start_op(s, cmd[0] == 'N' ? OP_NLST : OP_LIST); return;
@@ -204,7 +206,9 @@ static void command(sess_t *s, char *cmd, char *arg) {
         if (!resolve(s->cwd, arg, P) || !*arg || hidden(P) || !strcmp(P, "/")) { reply(s, "550 Not allowed."); return; }
         if (!st && (stat_(P, &info) || info.type != LFS_TYPE_REG)) { reply(s, "550 No such file."); return; }
         memset(&s->fcfg, 0, sizeof s->fcfg); s->fcfg.buffer = s->fbuf;
-        if (lfs_file_opencfg(&fs_lfs, &s->f, P, st ? LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC : LFS_O_RDONLY, &s->fcfg)) { reply(s, st ? "553 Cannot create the file." : "550 Cannot open the file."); return; }
+        s->fs = st ? &fs_lfs : fs_at(P);                /* (an upload: to the main storage; at its end it replaces a copy in the other) */
+        if (st) strcpy(s->list_path, P);
+        if (lfs_file_opencfg(s->fs, &s->f, P, st ? LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC : LFS_O_RDONLY, &s->fcfg)) { reply(s, st ? "553 Cannot create the file." : "550 Cannot open the file."); return; }
         s->fopen = 1;
         if (st) note_change(P);
         start_op(s, st ? OP_STOR : OP_RETR); return;
@@ -219,7 +223,7 @@ static void command(sess_t *s, char *cmd, char *arg) {
     }
     if (!strcmp(cmd, "DELE") || !strcmp(cmd, "RMD")) {
         if (!resolve(s->cwd, arg, P) || !strcmp(P, "/") || stat_(P, &info) || (info.type == LFS_TYPE_DIR) != (cmd[0] == 'R')) { reply(s, "550 Not found."); return; }
-        if (lfs_remove(&fs_lfs, P)) { reply(s, cmd[0] == 'R' ? "550 The folder is not empty." : "550 Cannot delete."); return; }
+        if (fs_remove(P)) { reply(s, cmd[0] == 'R' ? "550 The folder is not empty." : "550 Cannot delete."); return; }
         note_change(P); reply(s, "250 Deleted."); return;
     }
     if (!strcmp(cmd, "MKD")) {
@@ -232,7 +236,7 @@ static void command(sess_t *s, char *cmd, char *arg) {
     }
     if (!strcmp(cmd, "RNTO")) {
         if (!s->rnfr[0]) { reply(s, "503 RNFR first."); return; }
-        if (!resolve(s->cwd, arg, P) || hidden(P) || lfs_rename(&fs_lfs, s->rnfr, P)) { s->rnfr[0] = 0; reply(s, "550 Cannot rename."); return; }
+        if (!resolve(s->cwd, arg, P) || hidden(P) || fs_rename(s->rnfr, P)) { s->rnfr[0] = 0; reply(s, "550 Cannot rename."); return; }
         note_change(s->rnfr); note_change(P); s->rnfr[0] = 0; reply(s, "250 Renamed."); return;
     }
     if (!strcmp(cmd, "ABOR")) { reply(s, "226 OK."); return; }
@@ -245,9 +249,9 @@ static const char *transfer(sess_t *s) {
     if (s->op == OP_STOR) {
         for (int k = 0; k < 8; k++) {
             int n = io_recv(s->data, s->buf, sizeof s->buf);
-            if (n < 0) { int r = lfs_file_close(&fs_lfs, &s->f); s->fopen = 0; apps_dirty = 1; return r ? "552 The GamePad is full." : "226 Done."; }   /* (an upload is whole now) */
+            if (n < 0) { int r = lfs_file_close(s->fs, &s->f); s->fopen = 0; apps_dirty = 1; if (!r && fs_extra_ok()) lfs_remove(&fs_extra, s->list_path); return r ? "552 The GamePad is full." : "226 Done."; }   /* (an upload is whole now) */
             if (!n) return 0;
-            if (lfs_file_write(&fs_lfs, &s->f, s->buf, (lfs_size_t)n) != n) return "552 The GamePad is full.";
+            if (lfs_file_write(s->fs, &s->f, s->buf, (lfs_size_t)n) != n) return "552 The GamePad is full.";
         }
         return 0;
     }
@@ -262,14 +266,24 @@ static const char *transfer(sess_t *s) {
         }
         s->buf_n = s->buf_off = 0;
         if (s->op == OP_RETR) {
-            int n = lfs_file_read(&fs_lfs, &s->f, s->buf, sizeof s->buf);
+            int n = lfs_file_read(s->fs, &s->f, s->buf, sizeof s->buf);
             if (n < 0) return "451 Read error.";
             if (!n) return "226 Done.";
             s->buf_n = n;
         } else if (s->list_one[0]) { list_line(s, s->list_one, 0, (unsigned long)s->list_size); s->list_one[0] = 0; }
         else if (s->dopen) {
-            struct lfs_info i; int r = lfs_dir_read(&fs_lfs, &s->dir, &i);
-            if (r <= 0) return "226 Done.";
+            struct lfs_info i; int r = lfs_dir_read(s->fs, &s->dir, &i);
+            if (r <= 0) {                               /* then the extra storage's files there (its folders are in both) */
+                if (r < 0 || s->fs == &fs_extra || !fs_extra_ok()) return "226 Done.";
+                lfs_dir_close(s->fs, &s->dir); s->dopen = 0; s->fs = &fs_extra;
+                if (lfs_dir_open(s->fs, &s->dir, s->list_path)) return "226 Done.";
+                s->dopen = 1; continue;
+            }
+            if (s->fs == &fs_extra) {
+                char q[PATHN * 2]; if (i.type == LFS_TYPE_DIR || strlen(i.name) >= PATHN) continue;
+                cat(cat(cat(q, s->list_path), s->list_path[1] ? "/" : ""), i.name);
+                if (fs_at(q) != &fs_extra) continue;    /* (replaced by one in the main storage) */
+            }
             if (!strcmp(i.name, ".") || !strcmp(i.name, "..") || (s->list_dir && !strcmp(i.name, "config"))) continue;
             list_line(s, i.name, i.type == LFS_TYPE_DIR, (unsigned long)i.size);
         } else return "226 Done.";

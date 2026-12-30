@@ -23,7 +23,11 @@ static int er(const struct lfs_config *c, lfs_block_t b) { (void)c; memset(disk 
 static int sy(const struct lfs_config *c) { (void)c; return 0; }
 static struct lfs_config cfg = { .read = rd, .prog = pr, .erase = er, .sync = sy, .read_size = 16, .prog_size = 16,
                                  .block_size = 4096, .block_count = BLOCKS, .cache_size = 256, .lookahead_size = 64, .block_cycles = 500 };
-lfs_t fs_lfs;
+lfs_t fs_lfs, fs_extra;                              /* (no extra storage here: menu/tools/test_extra.c has it) */
+int fs_extra_ok(void) { return 0; }
+lfs_t *fs_at(const char *p) { (void)p; return &fs_lfs; }
+int fs_remove(const char *p) { return lfs_remove(&fs_lfs, p); }
+int fs_rename(const char *a, const char *b) { return lfs_rename(&fs_lfs, a, b); }
 
 int main(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--password")) { unsigned char h[16]; ftpd_hash(argv[i + 1], h); ftpd_set_auth(1, h); }

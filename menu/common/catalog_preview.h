@@ -33,7 +33,7 @@ static int preview_install(const catalog_pkg *p, void (*progress)(int)) {
         if (progress) progress(at * 100 / size);
         preview_wait(2400 * (int)sizeof buf / size);
     }
-    if (fs_stream_open(to)) return CATALOG_EWRITE;
+    if (fs_stream_open(to, (uint32_t)size)) return CATALOG_EWRITE;
     for (int at = 0; at < size; at += (int)sizeof buf) {
         int k = size - at < (int)sizeof buf ? size - at : (int)sizeof buf;
         if (fs_read(from, (uint32_t)at, buf, (uint32_t)k) != k || fs_stream_write(buf, (uint32_t)k)) { fs_stream_close(); return CATALOG_EWRITE; }
