@@ -41,14 +41,16 @@ void uic_home_led(int level) {
     uic_cmd(c, 3, NULL, 0);
 }
 
-/* the red light (LED 2: wuptool.py's list) beside the power light's own blue: purple. Off again only if it was lit here:
-   the UIC uses it itself, for a low battery */
-void uic_red_led(int on) {
-    static int lit;
-    if (!on == !lit) return;
-    lit = on;
-    u8 c[3] = { 0x08, 0x02, (u8)(on ? 255 : 0) };
-    uic_cmd(c, 3, NULL, 0);
+/* the power light's blue and red (LEDs 1 and 2: wuptool.py's list). The UIC lights neither by itself under this kernel
+   (seen on a pad, 2026-12-30), and keeps what it is told through power-off, as for the HOME light */
+void uic_power_light(int blue, int red) {
+    static int now[2] = { -1, -1 };                       /* (not known at start-up: both sent) */
+    int want[2] = { blue != 0, red != 0 };
+    for (int i = 0; i < 2; i++) if (now[i] != want[i]) {
+        u8 c[3] = { 0x08, (u8)(1 + i), (u8)(want[i] ? 255 : 0) };
+        now[i] = want[i];
+        uic_cmd(c, 3, NULL, 0);
+    }
 }
 
 /* LCD power: LVC sends 12 00 with the panel's "display off", 12 01 after its "display on" */

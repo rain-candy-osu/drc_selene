@@ -30,6 +30,7 @@ int main(u32 boot_arg) {
     klog("kernel: flash %02x %02x %02x (%d), display and sound up, %u ms\n", fid[0], fid[1], fid[2], fe, ticks_ms);
 
     uic_home_led(0);                                     /* (whatever an earlier start left lit) */
+    uic_power_light(1, 0);
     kapi_init();                                         /* (before any task: the bus lock, the table at WUPK_PTR) */
     input_start();
     devload_start();                                     /* (development: a new kernel over the UART, run from RAM) */
