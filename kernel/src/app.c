@@ -133,7 +133,7 @@ void apps_run(void *unused) {
         if (!menu) flash_app_begin();
         int r = run_staged(pb);
         flash_app = 0;
-        rumble(0); sensorbar(0); ir_close(); mic_close(); audio_stop(); video_off(); nfc_close(); uic_home_led(0);   /* (whatever the app left on) */
+        rumble(0); sensorbar(0); ir_close(); mic_close(); audio_stop(); video_off(); nfc_close(); uic_home_led(0); wifi_ordinary();   /* (whatever the app left on) */
         if (r < 0 && menu) break;
         if (!menu) pb->runs++;
         staged = r == WUP_HANDOFF_RUN;

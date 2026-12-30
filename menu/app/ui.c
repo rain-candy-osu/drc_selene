@@ -710,8 +710,15 @@ static void on_dev(lv_event_t *e) {
 
 static void fmt_size(char *t, int cap, uint32_t kb);
 static void on_storage(lv_event_t *e);
+static void on_wiiu(lv_event_t *e) {
+    (void)e;
+    job_wait();                                    /* (the look for updates may still have the network) */
+    const char *err = menu_stream("wiiu");
+    if (err) wup_alert("Can't Connect Now", err, "OK", NULL, NULL, 0);
+}
 static void settings_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Settings", "B Back    A Select");
+    row(l, WUP_SYMBOL_GLOBE, "Connect to Wii U", "Experimental", on_wiiu, NULL);
     row(l, LV_SYMBOL_WIFI, "Network", net_label(), on_open, network_screen);
     row(l, LV_SYMBOL_EYE_OPEN, "Appearance", M.cfg.light ? "Light" : "Dark", on_theme, NULL);
     sw_row_icon(l, LV_SYMBOL_VOLUME_MAX, "Sound Effects", !M.cfg.sound_off, on_sounds);
@@ -961,7 +968,7 @@ static void streamer_step(void) {
     while ((n = (int)recv(str_sock, h, sizeof h, MSG_DONTWAIT)) > 0) {
         if (n < 32 || h[0] != 'H' || h[1] != 3) continue;
         close(str_sock); str_sock = -1;                /* (the port is the Streamer's now) */
-        const char *err = menu_stream();
+        const char *err = menu_stream(0);
         if (err) { str_close(); pop(); wup_alert("Stream Can't Be Opened", err, "OK", NULL, NULL, 0); }
         return;
     }

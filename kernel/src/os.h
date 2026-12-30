@@ -120,6 +120,8 @@ int wifi_join(const char *ssid, const u8 *pmk);  /* pmk NULL: an open network */
 extern void (*wifi_rx_hook)(const u8 *eth, u32 len);   /* frames for the app's network stack (kapi.c) */
 extern void (*wifi_link_hook)(int up);
 void wifi_leave(void);
+void wifi_ordinary(void);
+int wifi_console(int on);                         /* the Wii U's network (wupk.h) */
 void wifi_poll(void);
 void wifi_tick(void);
 int wifi_tx(const void *eth, u32 len);
@@ -191,6 +193,7 @@ void lcd_show(u32 addr);
 extern volatile u32 vblanks, vblank_us;
 
 /* radio.c: the radio's firmware from Nintendo's bank, patched as read (a WFW1 package) */
+extern int radio_stock;                           /* 1: as Nintendo made it (the Wii U's network), not patched */
 int radio_size(void);                             /* the package's length, or < 0 */
 int radio_read(u32 off, void *p, u32 n);
 

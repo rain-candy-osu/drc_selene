@@ -49,7 +49,8 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 #define CLOCK   (*(volatile u32 *)0xf0000408u)                /* free-running, ~997.3 kHz */
 
 static u32 ms_, last_clk, frac;
-static u32 clock_ms(void) { u32 c = CLOCK; frac += c - last_clk; last_clk = c; ms_ += frac / 997; frac %= 997; return ms_; }
+int wiiu_main(void);                                          /* (wiiu.c) */
+u32 clock_ms(void) { u32 c = CLOCK; frac += c - last_clk; last_clk = c; ms_ += frac / 997; frac %= 997; return ms_; }
 
 /* ---- the computer */
 static int sock = -1;
@@ -517,6 +518,7 @@ static int menu_step(unsigned pressed, u32 now) {         /* 1: leave the stream
 int main(void) {
     wup_screen_own();                                      /* (dark until the first picture: the fades are ours) */
     last_clk = CLOCK;
+    if (!strcmp(wup_arg(), "wiiu")) return wiiu_main();
     for (int i = 0; i < NASM; i++) if (!(as[i].data = malloc(FRAME_MAX))) return 1;   /* (frames put together: 700 KB) */
     if (!(cam_f = malloc(CAMF)) || !(cam_new = malloc(CAMF))) return 1;
     net_ok = wup_net_init() == 0;

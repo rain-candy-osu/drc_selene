@@ -99,7 +99,7 @@ static void bp_write32(uint32_t a, uint32_t v) {
                 WLOG("[wifi] dongle ARM released from reset\n");
                 arm_running = true;
             }
-            if (!run) arm_running = false;
+            if (!run) arm_running = f2_ready = false;   /* (started again, it says "ready" again) */
         }
         return;
     }

@@ -350,6 +350,19 @@ int wifi_country(const char *cc) {
     return up;                                             /* (1: the radio is up already) */
 }
 
+/* the settings Nintendo's firmware makes before joining the Wii U (its commands, in its order: traced in the emulator).
+   They leave 802.11n on and say nothing of country or power saving */
+static void stock_settings(void) {
+    u32 v = 1;
+    wifi_ioctl(142, &v, 4, 1);                             /* SET_BAND: 5 GHz */
+    var32("sgi_tx", 0); var32("sgi_rx", 0); var32("ampdu_txfail_event", 4); var32("ac_remap_mode", 1);
+    static const u32 life[4] = { 5, 25, 15, 16 };          /* how long a frame may wait, by class (ms) */
+    for (u32 i = 0; i < 4; i++) { u32 l[2] = { i, life[i] }; wifi_var("lifetime", l, 8, 1); }
+    v = 3; wifi_ioctl(62, &v, 4, 1); wifi_ioctl(64, &v, 4, 1);
+    var32("bcn_timeout", 3);
+    v = 1; wifi_ioctl(3, &v, 4, 1); wifi_ioctl(20, &v, 4, 1); wifi_ioctl(2, &v, 4, 1);   /* DOWN, SET_INFRA, UP */
+}
+
 /* ---- bring-up: the stock driver's sequence (dhd, LVC 0x3d000-0x48000; traced in the emulator on a model of the pad's
    own chip). Facts from the pad, 2026-11-19: the chip is AXI (id 0x16914319: cores from the enumeration ROM); touching
    a core that is not there, or one that is disabled, wedges the backplane until a power cycle; the card keeps its
@@ -510,6 +523,7 @@ again:;
                                                              SCAN_COMPLETE 26, LINK 16, PSK_SUP 46) */
     wifi_var("event_msgs", ev, 16, 1);
     var32("roam_off", 1);
+    if (radio_stock) { stock_settings(); up = 1; klog("wifi: up, as Nintendo's\n"); return 0; }
     /* before the first UP (the CFW's bring-up, proven on the pad: an earlier homebrew Wi-Fi driver): the country, legacy
        rates (this 20 MHz radio drops 40/80 MHz networks as join candidates with 802.11n on, and its ROM faults on HT
        rates), infrastructure, no power saving */
@@ -708,6 +722,10 @@ void wifi_tick(void) {
         static u32 ptt[4] = { 1, 5, 2, 0 };
         ptt_due = 0;
         klog("wifi: pendingtx_timer %d\n", wifi_var("pendingtx_timer", ptt, 16, 1));
+        if (radio_stock) {                                 /* (what Nintendo's firmware sets next) */
+            u8 k[12] = { 0xff, 0xff, 0xff, 0xff, 5, 2, 0, 0, 0, 0, 0x10, 0 };
+            var32("bcn_timeout", 3); wifi_ioctl(307, k, sizeof k, 1);
+        }
     }
     if (wifi_state == WIFI_JOINING && ticks_ms - last > 500) {   /* (events or not: the association itself) */
         last = ticks_ms;
@@ -742,4 +760,42 @@ void wifi_leave(void) {
     wifi_ioctl(52, &z, 4, 1);
     wifi_state = WIFI_OFF; wifi_ssid[0] = 0; assoc_t = 0;
     net_link(0);
+}
+
+/* ---- the Wii U's own network, by the pairing Nintendo's firmware keeps in the power chip's EEPROM (at 0x1101, as its
+   WPS exchange left it): ssid[32], its length, authentication, WPA kind, cipher (3: AES), key[64], the key's length, 5
+   bytes, a CRC-16 of it all. (Read off Nintendo's join in the emulator, 2026-12-30: +0x20 is the name's length, not a
+   channel.) The key stays in here and is never logged. */
+static int pairing(u8 *r) {                                /* the record's 0x6a bytes: 0, or -10 */
+    static u8 e[256];
+    for (u32 i = 0; i < 2; i++) { u8 q[4] = { 0x03, 0x11, (u8)(i * 0x80), 0x80 }; if (uic_cmd(q, 4, e + i * 0x80, 0x80)) return -11; }
+    memcpy(r, e + 1, 0x6c);
+    memset(e, 0, sizeof e);
+    u32 c = 0xffff;
+    for (int i = 0; i < 0x6a; i++) { c ^= r[i]; for (int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0x8408 : c >> 1; }
+    if (c != (u32)(r[0x6a] | r[0x6b] << 8) || !r[0x20] || r[0x20] > 32 || r[0x23] != 3 || r[0x64] < 8 || r[0x64] > 64) return -10;
+    return 0;
+}
+int wifi_console(int on) {
+    static u8 r[0x6c], k[68], ss[36];
+    int e = on ? pairing(r) : 0;
+    if (e) { klog("wifi: no pairing with a Wii U (%d)\n", e); return e; }
+    if (up) wifi_leave();
+    wifi_state = WIFI_OFF; linked = keyed = 0; ptt_due = 0;
+    radio_stock = on; up = 0;
+    seq = 0; tx_max = 4; tx_fc = 0; txq_r = txq_w = 0;     /* (as at power-on: the radio's counts start again) */
+    e = wifi_up();
+    if (e || !on) { memset(r, 0, sizeof r); return e; }
+    u32 n = r[0x20];
+    secured = 1; assoc_t = 0;
+    memset(k, 0, sizeof k); k[0] = r[0x64]; k[2] = 1;      /* (as text: the radio makes the key of it) */
+    memcpy(k + 4, r + 0x24, r[0x64]);
+    memset(ss, 0, sizeof ss); memcpy(ss, &n, 4); memcpy(ss + 4, r, n);
+    memcpy(wifi_ssid, r, n); wifi_ssid[n] = 0;
+    if (set_hard(22, r[0x21]) || set_hard(134, 4) || set_hard(165, r[0x22]) || var32("sup_wpa", 1) || wifi_ioctl(268, k, sizeof k, 1)) e = -5;
+    memset(k, 0, sizeof k); memset(r, 0, sizeof r);
+    if (!e) { wifi_state = WIFI_JOINING; join_t0 = ticks_ms; if (wifi_ioctl(26, ss, sizeof ss, 1)) e = -4; }
+    if (e) wifi_state = WIFI_FAILED;
+    klog("wifi: joining the Wii U (%d)\n", e);
+    return e;
 }

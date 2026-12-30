@@ -30,6 +30,12 @@ static int k_wifi_ioctl(u32 cmd, void *b, u32 n, int set) { rlock(); int r = wif
 static int k_wifi_var(const char *name, void *v, u32 n, int set) { rlock(); int r = wifi_var(name, v, n, set); runlock(); return r; }
 static int k_wifi_join(const char *ssid, const u8 *pmk) { rlock(); int r = wifi_join(ssid, pmk); runlock(); return r; }
 static void k_wifi_leave(void) { rlock(); wifi_leave(); runlock(); }
+static int k_wifi_console(int on) {
+    rlock(); int r = wifi_console(on); runlock();
+    if (!r) radio_up = 1;
+    return r;
+}
+void wifi_ordinary(void) { if (radio_stock) k_wifi_console(0); }   /* (app.c, when an app ends) */
 static int k_wifi_state(void) { return wifi_state; }
 static int k_wifi_tx(const void *e, u32 n) { rlock(); int r = wifi_tx(e, n); runlock(); return r; }
 static int k_wifi_room(void) { return wifi_tx_room(); }
@@ -107,6 +113,7 @@ static const wupk_t table = {
     (int (*)(uint32_t, const uint32_t *, int))ir_send, (int (*)(uint32_t *, int, int))ir_learn,
     irda_open, (int (*)(const uint8_t *, int))irda_write, (int (*)(uint8_t *, int, int))irda_read, ir_close,
     k_wifi_country,
+    k_wifi_console,
 };
 
 void kapi_init(void) {

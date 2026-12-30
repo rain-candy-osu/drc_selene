@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""The Wii U link (../stream/wiiu.c) on the computer: pictures put together from packets, with packets lost, and the
+answers to the console's commands against what Nintendo's firmware 7677 said.   python3 tools/test_wiiu.py"""
+import os, subprocess, tempfile
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'stream', 'wiiu.c')
+STUB = r'''
+#include <stdint.h>
+#include <stdio.h>
+#define GFX_W 854
+#define GFX_H 480
+#define RGB(r,g,b) 0
+#define WUP_B 1
+#define WUP_TV 2
+enum { font_title, font_label };
+typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; } wupk_t;
+extern const wupk_t *WUPK;
+#define N(t, f, a) static inline t f a { return (t)0; }
+N(int, wup_audio_queued, (void)) N(int, wup_audio_open, (void)) N(int, wup_audio_queue, (const int16_t *s, int n)) N(int, wup_rumble, (int on))
+N(unsigned, wup_buttons, (void)) N(int, wup_sleep, (int ms)) N(int, wup_log, (const char *s)) N(int, wup_video_close, (void))
+N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(uint32_t, wup_net_ip, (void)) N(const volatile uint8_t *, wup_input_report, (void))
+#define gfx_fill(...) (void)0
+#define gfx_text_c(...) (void)0
+#define gfx_present_all() (void)0
+#define gfx_brightness(l) (void)0
+int wup_video_open(void), wup_video_need_key(void), wup_video_frame(const void *d, unsigned n, int key);
+'''
+TEST = r'''
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+static uint8_t said[4096]; static int nsaid;
+static long keep(int fd, const void *d, size_t n, int fl, const void *to, unsigned tl) { (void)fd; (void)fl; (void)to; (void)tl; assert(nsaid + n <= sizeof said); __builtin_memcpy(said + nsaid, d, n); nsaid += (int)n; return (long)n; }
+#include <sys/socket.h>
+#define sendto keep
+#include "%s"
+static int uic_stub(const u8 *q, int nq, u8 *in, int n) { (void)nq; memset(in, 0, (size_t)n); if (q[0] == 0x0b) { in[0] = 0x28; in[3] = 0x58; } return 0; }
+static const wupk_t k = { uic_stub, 0, 0, 0 };
+const wupk_t *WUPK = &k; void (*wup__net_log)(const char *); u32 clock_ms(void) { return 0; }
+static int got[64], ngot, need;
+int wup_video_open(void) { return 0; }
+int wup_video_need_key(void) { return need; }
+int wup_video_frame(const void *d, unsigned n, int key) { const u8 *p = d; assert(n == 3000); for (int i = 0; i < 3000; i++) assert(p[i] == (u8)(p[0] + i * 13)); got[ngot++] = p[0] | key << 8; return 0; }
+static u32 sq = 1020;                                     /* (the count wraps in the first frames) */
+static void send_frame(int id, int key, int lose) {       /* lose: a bit per packet */
+    for (int i = 0; i < 3; i++, sq = (sq + 1) & 1023) {
+        u8 b[16 + 1400] = { 0 }; int n = i < 2 ? 1400 : 200;
+        b[0] = (u8)(0xf0 | sq >> 8); b[1] = (u8)sq; b[2] = (u8)((i == 0 ? 0x40 : i == 2 ? 0x10 : 0) | 8 | n >> 8); b[3] = (u8)n; if (key) b[8] = 0x80;
+        for (int j = 0; j < n; j++) b[16 + j] = (u8)(id + (i * 1400 + j) * 13);
+        if (!(lose >> i & 1)) video(b, 16u + (u32)n);
+    }
+}
+static void ask_pad(const char *hex, const char *want) {
+    u8 q[64]; int n = 0; char out[256] = "";
+    for (; hex[2 * n]; n++) { unsigned v; sscanf(hex + 2 * n, "%%2x", &v); q[n] = (u8)v; }
+    nsaid = 0; command(q, (u32)n);
+    for (int i = 0; i < nsaid && i < 100; i++) sprintf(out + 2 * i, "%%02x", said[i]);
+    if (strcmp(out, want)) { printf("asked %%s\n said %%s\n want %%s\n", hex, out, want); assert(0); }
+}
+int main(void) {
+    for (int i = 0; i < HOLD; i++) fr[i].d = malloc(FRAME_MAX);
+    send_frame(1, 0, 0); assert(!ngot && ask);            /* nothing before a keyframe */
+    for (int i = 2; i < 6; i++) send_frame(i, i == 2, 0);
+    assert(ngot == 4 && got[0] == (2 | 256) && got[3] == 5 && !ask);
+    send_frame(6, 0, 2); send_frame(7, 0, 0); assert(ngot == 4 && ask);          /* a packet lost */
+    for (int i = 8; i < 11; i++) send_frame(i, i == 8, 0);
+    assert(ngot == 7 && got[4] == (8 | 256) && !ask);
+    send_frame(11, 0, 7); send_frame(12, 0, 0); assert(ngot == 7 && ask);        /* a whole frame lost */
+    for (int i = 13; i < 16; i++) send_frame(i, i == 13, 0);
+    assert(ngot == 10);
+    need = 1; send_frame(16, 0, 0); assert(ngot == 10 && ask); need = 0;         /* the decoder stopped */
+    { u8 b[40] = { 0xf0, 0, 0x4f, 0xff }; video(b, sizeof b); video(b, 3); }     /* a length past the packet */
+    /* from Nintendo's firmware (the emulator, 2026-12-30) */
+    ask_pad("000000000c0001007e0100000040000000000000", "0100000000000100" "02000000140001007e0100000009000000000008190c0117190c0117");
+    ask_pad("000000000c0007007e0100000040040a00000000", "0100000000000700" "020000000c0007007e0100080009040a00050000");
+    ask_pad("000000000c0008007e0100000040040b00000000", "0100000000000800" "020000000d0008007e0100000009040b0000000100");
+    ask_pad("00000000110 00a00" + 99, "");                /* (too short: nothing) */
+    ask_pad("0000000011000a007e0100000040050c000000051003031c3d", "0100000000000a00" "020000000c000a007e0100000009050c00000000");
+    ask_pad("000000000c000c007e0100000040010100000000", "0100000000000c00" "020000000c000c007e0100080009010100040000");
+    ask_pad("000001000000110000", "0100010000001100" "020001001000110000160019000000008000400000000000");
+    ask_pad("000002000000130000", "0100020000001300" "0200020000001300");
+    ask_pad("02000000000005000000", "0300000000000500");
+    ask_pad("00000000ff00050000", "");                    /* a length past the packet */
+    assert(!bye); ask_pad("000000000c0014007e0100000042041a00000000", "0100000000001400"); assert(bye);
+    puts("ok: pictures whole and in order, lost packets and frames, answers as Nintendo's");
+    return 0;
+}
+'''.replace('    ask_pad("00000000110 00a00" + 99, "");                /* (too short: nothing) */\n', '')
+with tempfile.TemporaryDirectory() as d:
+    for h in ('wup.h', 'wup_hw.h', 'wupk.h'): open(os.path.join(d, h), 'w').write('#pragma once\n#include "stub.h"\n')
+    open(os.path.join(d, 'stub.h'), 'w').write('#pragma once\n' + STUB)
+    open(os.path.join(d, 't.c'), 'w').write(TEST % SRC)
+    subprocess.run(['cc', '-g', '-fsanitize=address,undefined', '-w', '-I', d, '-o', os.path.join(d, 't'), os.path.join(d, 't.c')], check=True)
+    subprocess.run([os.path.join(d, 't')], check=True, env={**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0'})

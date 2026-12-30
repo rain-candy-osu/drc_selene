@@ -12,6 +12,8 @@
  * byte by byte first; then the CRC-32 the image carries over itself (image 0x3D300) is the patched image's, or the
  * radio's boot ROM will not start it.
  *
+ * For the Wii U's own network (radio_stock) the image goes in as it is.
+ *
  * wifi.c reads a package: "WFW1", u32 firmware length, u32 NVRAM length, the firmware, the NVRAM ('\n' -> '\0'). */
 #include "os.h"
 
@@ -30,6 +32,7 @@ static const struct { u32 at; u8 n; u8 old[4], new_[4]; } patch[] = {      /* (o
 
 static u32 img_at, img_len, nv_len, crc_new;
 static u8 nv[4096] __attribute__((aligned(4)));
+int radio_stock;
 static int state;                                /* 0 not looked at, 1 ready, < 0 not usable */
 
 static int section(u32 bank, const char *tag, u32 *at, u32 *size) {
@@ -119,11 +122,11 @@ int radio_read(u32 off, void *p, u32 n) {
         } else if (off < 12 + img_len) {                         /* the image, patched */
             u32 o = off - 12, k = img_len - o < n ? img_len - o : n;
             if (flash_read(img_at + o, d, k)) return -1;
-            for (u32 i = 0; i < NPATCH; i++)
+            for (u32 i = 0; i < NPATCH && !radio_stock; i++)
                 for (u32 j = 0; j < patch[i].n; j++)
                     if (patch[i].at + j >= o && patch[i].at + j < o + k) d[patch[i].at + j - o] = patch[i].new_[j];
             for (u32 j = 0; j < 4; j++)
-                if (state == 1 && CRC_AT + j >= o && CRC_AT + j < o + k) d[CRC_AT + j - o] = (u8)(crc_new >> (8 * j));
+                if (state == 1 && !radio_stock && CRC_AT + j >= o && CRC_AT + j < o + k) d[CRC_AT + j - o] = (u8)(crc_new >> (8 * j));
             d += k; off += k; n -= k;
         } else {                                                 /* the NVRAM */
             u32 o = off - 12 - img_len;

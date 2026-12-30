@@ -174,10 +174,10 @@ static const char *busy_now(void) {
     return 0;
 }
 extern const unsigned char stream_wup[]; extern const uint32_t stream_wup_size;   /* (tools/mkstream.py) */
-const char *menu_stream(void) {
+const char *menu_stream(const char *arg) {
     const char *why = busy_now();
     if (why) return why;
-    if (wup_exec_mem(stream_wup, stream_wup_size, 0)) return "It may be damaged.";
+    if (wup_exec_mem(stream_wup, stream_wup_size, arg)) return "It may be damaged.";
     handoff();
     return 0;
 }
