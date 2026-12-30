@@ -13,7 +13,7 @@ STUB = r'''
 #define WUP_B 1
 #define WUP_TV 2
 enum { font_title, font_label };
-typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); const volatile uint32_t *ms; } wupk_t;
+typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); const volatile uint32_t *ms; void (*red_led)(int); } wupk_t;
 extern const wupk_t *WUPK;
 #define N(t, f, a) static inline t f a { return (t)0; }
 N(int, wup_audio_queued, (void)) N(int, wup_audio_open, (void)) N(int, wup_audio_queue, (const int16_t *s, int n)) N(int, wup_rumble, (int on))

@@ -47,6 +47,7 @@ static void k_backlight(int pwm) { lcd_backlight(pwm < 0 ? 0 : pwm > 255 ? 255 :
 void power_off(void) {                             /* (also the Power button: input.c) */
     klog("power off\n");
     uic_home_led(0);                              /* (the UIC would keep it lit, also under the stock firmware) */
+    uic_red_led(0);
     lcd_off();
     static const u8 c[2] = { 0x01, 0x04 };
     for (int i = 0;; i++) {                           /* (until the UIC has cut the power) */
@@ -116,6 +117,7 @@ static const wupk_t table = {
     k_wifi_console,
     wifi_why,
     wifi_rx_lost,
+    uic_red_led,
 };
 
 void kapi_init(void) {

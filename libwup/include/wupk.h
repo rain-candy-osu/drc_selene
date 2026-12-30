@@ -8,7 +8,7 @@
 
 #define WUPK_PTR     0x00000080u
 #define WUPK_MAGIC   0x4b505557u                 /* "WUPK" */
-#define WUPK_VERSION 12
+#define WUPK_VERSION 13
 
 /* a tag the NFC reader found (version 6): as the controller reports it (NCI RF_INTF_ACTIVATED_NTF) */
 typedef struct {
@@ -139,6 +139,8 @@ typedef struct wupk {
     uint32_t (*wifi_why)(void);                  /* what last went wrong joining the Wii U: the radio's event << 16 | its status */
     /* version 12 */
     uint32_t (*wifi_rx_lost)(void);              /* frames the radio had for us that we never got, since it started for the Wii U */
+    /* version 13 */
+    void (*red_led)(int on);                     /* the red light with the power light's blue: purple. Off again when the app ends */
 } wupk_t;
 
 #define WUPK (*(const wupk_t *const *)WUPK_PTR)

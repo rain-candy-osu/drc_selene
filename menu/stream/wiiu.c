@@ -297,6 +297,7 @@ int wiiu_main(void) {
         if (sk[i] < 0 || bind(sk[i], (struct sockaddr *)&me, sizeof me)) return 1;
     }
     wup_audio_open();
+    WUPK->red_led(1);                                     /* (purple: the pad is the Wii U's now) */
     say("Connected to the Wii U", "Waiting for the picture. Hold TV to leave");
     wup_log("wiiu: connected\n");
     ask = 1; last_rx = *WUPK->ms;
@@ -328,6 +329,7 @@ int wiiu_main(void) {
         }
         if (WUPK->wifi_state() != 2 && (int)(*WUPK->ms - last_rx) > 8000) lost = 1;
     }
+    WUPK->red_led(0);
     wup_net_direct(0, 0);
     readout_stop();
     wup_rumble(0);
