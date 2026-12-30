@@ -26,6 +26,7 @@ except ImportError:
 
 DEFAULT_PORT = os.environ.get('WUP_PORT', '/dev/cu.usbserial-0001')   # or tcp:IP (the menu's debug server)
 CHUNK = 0x10000          # per rb/wb/fr transfer (monitor buffer is 0x20000)
+TCP_READ = 0x2000        # per rb/fr over Wi-Fi: menus up to 2.11.0 hang on more than their send buffer (11 KB)
 
 
 class MonError(Exception): pass
@@ -159,7 +160,7 @@ class WupMon:
     def _bulk(self, op, addr, n, progress=True):
         out = bytearray(); t0 = time.time()
         while len(out) < n:
-            k = min(CHUNK, n - len(out))
+            k = min(TCP_READ if self.tcp else CHUNK, n - len(out))
             out += self._block(op, addr + len(out), k)
             if progress and n > CHUNK:
                 el = time.time() - t0

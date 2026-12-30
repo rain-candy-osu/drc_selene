@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "lwip/tcp.h"
+#include "lwip/tcpip.h"
 #include "dbgsrv.h"
 #include "menu.h"
 #include "armcpu.h"
@@ -27,18 +28,22 @@ static u8 fw_buf[4096] __attribute__((aligned(4))); static u32 fw_addr, fw_on;  
 static u32 ncmds;
 
 
+/* dbgsrv_step holds lwIP's lock: let go of it while waiting, or the acknowledgements that make room never come in */
+static void wait_net(void) { UNLOCK_TCPIP_CORE(); wup_sleep(1); LOCK_TCPIP_CORE(); }
+
 /* ---- output: blocking from the menu loop, polling the network until lwIP takes everything */
 static void out(const void *p, u32 n) {
     const u8 *d = p;
     u32 t = 0;
-    while (n && conn) {
+    struct tcp_pcb *to = conn;                                  /* (a newer client does not get the rest) */
+    while (n && conn && conn == to) {
         u32 room = tcp_sndbuf(conn);
-        if (!room) { tcp_output(conn); wup_sleep(1); if (++t > 5000) return; continue; }
+        if (!room) { tcp_output(conn); wait_net(); if (++t > 5000) return; continue; }
         u32 k = n < room ? n : room; if (k > 1400) k = 1400;
-        if (tcp_write(conn, d, (u16_t)k, TCP_WRITE_FLAG_COPY) != ERR_OK) { tcp_output(conn); wup_sleep(1); continue; }
+        if (tcp_write(conn, d, (u16_t)k, TCP_WRITE_FLAG_COPY) != ERR_OK) { tcp_output(conn); wait_net(); if (++t > 5000) return; continue; }
         d += k; n -= k; t = 0;
     }
-    if (conn) tcp_output(conn);
+    if (conn && conn == to) tcp_output(conn);
 }
 static void puts_(const char *s) { out(s, (u32)strlen(s)); }
 static void hex_(u32 v, int digits) { char b[8]; for (int i = 0; i < digits; i++) { int d = v >> (4 * (digits - 1 - i)) & 15; b[i] = d < 10 ? '0' + d : 'a' + d - 10; } out(b, (u32)digits); }

@@ -33,6 +33,7 @@ class Pad(socketserver.StreamRequestHandler):
             if w[0] == 'ping': self.wfile.write(b'pong\nOK\n'); continue
             if w[0] != 'fr': Pad.writes += 1; self.wfile.write(b'ERR\n'); continue
             a, n = int(w[1], 0), int(w[2])
+            if n > 11000: continue                                        # (as a real menu up to 2.11.0: it hangs)
             if Pad.die_at == a: Pad.die_at = None; return
             d = Pad.img[a:a + n]
             if Pad.zero_once == a: Pad.zero_once = None; d = bytes(n)      # (a failed read: zeros with a good CRC, dbgsrv.c)
