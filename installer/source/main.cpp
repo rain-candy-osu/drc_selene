@@ -255,7 +255,7 @@ void Draw()
     }
     case DONE:
         Frame(nullptr, "Done");
-        if (installing) Statement("Installed", "Hold A while turning on the GamePad to open drc_selene. The first time takes a few seconds longer");
+        if (installing) Statement("Installed", "Hold A while turning on the GamePad to open drc_selene (with Autoboot on, don't hold it). The first time takes a few seconds longer");
         else Statement("Removed", "The GamePad runs its original firmware");
         break;
     case FAILED:

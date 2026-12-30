@@ -3,11 +3,11 @@
  * unreferenced NFC debug strings at LVC 0x50408 (tools/mkflash.py checks them before writing).
  *
  * Nothing of Nintendo's firmware has run yet: stage 2 has set the clocks and done the UIC handshake, the MMU and the
- * caches are off. If A is held (the UIC's input report, read here over SPI) or the menu's Autoboot is on (its settings,
- * flash 0xB0000/0xB1000), the kernel is read from a Wii U install's bundle in the bank that runs, if there is one, else
+ * caches are off. If A is held (the UIC's input report, read here over SPI), or the menu's Autoboot is on (its settings,
+ * flash 0xB0000/0xB1000) and A is not held, the kernel is read from a Wii U install's bundle in the bank that runs, if there is one, else
  * from its slot (flash 0xB2000: header {"GPST", size, crc32}, the image from 0xB3000, linked at RAM 0x10000), checked, and
  * started with r0 = "HOOK" (the flash then in 4-byte address mode): every chip as cold as after power-on, the start its drivers are proven from. In every
- * other case (no X, no valid kernel, anything unexpected) this returns, the displaced instruction runs, and Nintendo's
+ * other case (no valid kernel, anything unexpected) this returns, the displaced instruction runs, and Nintendo's
  * firmware starts exactly as it would have (stock).
  *
  * The SPI controller and its DMA as the kernel's spi.c drives them (proven on the pad): with the caches off, DMA goes
@@ -158,18 +158,20 @@ FAR static int kernel_whole(void) {
     return whole_at(b + KB_MENU, b) || whole_at(KMENU_HDR, SYS_HDR);
 }
 /* the menu's Autoboot: the valid record with the higher sequence (config.c: {magic "WCFG", version 1, seq, len 76, crc32},
-   then config_t: light, autoboot, ...) */
+   then config_t: light, autoboot, ..., then the starts not yet finished: a bit cleared by the kernel at each start
+   (app.c start_begun), all set again by the menu once it runs (config.c). Two in a row unfinished: no Autoboot) */
 FAR static int autoboot(void) {
     u32 best = 0, seq = 0;
     for (u32 a = CFG0; a <= CFG1; a += CFG1 - CFG0) {
         const u32 *r = (const u32 *)BUF;
-        if (flash(a, BUF, 96) || r[0] != 0x47464357u || r[1] != 1 || r[3] != 76 || ~crc32(~0u, (const u8 *)BUF + 20, 76) != r[4]) continue;
-        if (!best || r[2] > seq) { seq = r[2]; best = 1 + ((const u8 *)BUF)[21]; }
+        if (flash(a, BUF, 100) || r[0] != 0x47464357u || r[1] != 1 || r[3] != 76 || ~crc32(~0u, (const u8 *)BUF + 20, 76) != r[4]) continue;
+        if (!best || r[2] > seq) { seq = r[2]; best = 1 + (((const u8 *)BUF)[21] & r[24] >> 1); }
     }
     return best > 1;
 }
+/* A gives the other one: ours without Autoboot, Nintendo's with it */
 FAR static void boot_kernel(u32 a_held) {              /* (the kernel's flash start, kernel/src/flash.c: 4-byte addresses) */
     addr4(1);
-    if ((a_held || autoboot()) && kernel_whole()) start_kernel();
+    if (!a_held != !autoboot() && kernel_whole()) start_kernel();
     addr4(0);                                          /* (no whole kernel: the flash given back as Nintendo expects it) */
 }

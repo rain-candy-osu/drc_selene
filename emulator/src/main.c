@@ -245,6 +245,11 @@ int main(int argc, char **argv) {
         else { free(flash); flash = m; fprintf(stderr, "[flash] writes go back to %s\n", fl); }
     }
     bus_map_rom(true);
+    if (getenv("NOROM")) {   /* no boot ROM: stage 2 put where it puts it, and entered at its reset vector's target */
+        uint32_t n = flash[0] | flash[1] << 8 | flash[2] << 16;
+        memcpy(ram, flash + 4, 0x40); memcpy(ram + 0x3f0000, flash + 0x44, n);   /* vectors, then the code */
+        bus_map_rom(false);
+    }
     devices_init();
     cpu_reset(&cpu);
 

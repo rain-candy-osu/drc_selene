@@ -292,7 +292,9 @@ int main(void) {
         wup_alert("Apps Moved to a Safe Place",
                   "An earlier version kept apps where the GamePad's own screens are stored. If Quick Start or the GamePad's "
                   "screens don't work, visit github.com/rain-candy-osu/drc_selene.", "OK", NULL, NULL, 0);
+    uint32_t up = lv_tick_get(); int counted = 0;
     while (!leaving) {
+        if (!counted && !ui_busy() && lv_tick_elaps(up) > 3000) { counted = 1; config_started(&M.cfg); }
         if (ui_busy()) { lv_timer_handler(); wup_sleep(30); }   /* (a job: the screen about 30 times a second, the rest of
                                                                    the time the job's) */
         else wup_lvgl_run(10);
@@ -301,6 +303,7 @@ int main(void) {
         clock_step(M.ip[0] != 0);
         ui_step();
     }
+    if (!counted) config_started(&M.cfg);              /* (an app opened at once) */
     sound_off();
     wuplink_close();
     if (ftp_open) ftpd_close();

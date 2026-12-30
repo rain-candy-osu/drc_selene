@@ -2,6 +2,15 @@
 
 A fork of [wup-homebrew](https://github.com/ravensclawx/wup-homebrew) by ravensclawx, under the same licence.
 Changed here (December 2026): the name, a new home screen, and Software Update looks at this repository's releases.
+
+**Going back to Nintendo's software**
+- Without Autoboot, just turn the GamePad on; hold A for drc_selene. With Autoboot (Settings > System > Boot) it is the
+  other way round: hold A for Nintendo's.
+- With Autoboot, two starts in a row that don't get as far as a working menu: the next one is Nintendo's. Hold A to try
+  drc_selene again.
+- While an app runs, the kernel lets it write to the app storage only. This stops mistakes, not a malicious app.
+- To remove it: Remove in the installer on the Wii U, or a backup over UART (menu/docs/install.md). Make the backup first.
+
 The rest of this page is the original's.
 
 Custom firmware for the **Wii U GamePad** (model WUP-010), side by side with Nintendo's. Hold **A** at power-on and

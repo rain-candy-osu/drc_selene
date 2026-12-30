@@ -20,6 +20,7 @@ int main(u32 boot_arg) {
     mmu_init();
     u8 fid[3];
     int fe = flash_init(fid);
+    start_begun();
     timer_init();
     i2c_init();
     for (u32 i = 0; i < SCREEN_W * SCREEN_H; i++) ((u16 *)FB0_ADDR)[i] = 0;   /* (black until the menu draws) */

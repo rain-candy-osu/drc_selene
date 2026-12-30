@@ -292,7 +292,10 @@ def write_blocks(t, blocks, expect_now, new):
 
 
 def backup_file(path):
-    return os.path.join(path, 'flash.bin') if os.path.isdir(path) else path
+    """a backup folder's stock image: stock.bin where there is one (tools/backup.py: flash.bin there has our hook)"""
+    if not os.path.isdir(path): return path
+    s = os.path.join(path, 'stock.bin')
+    return s if os.path.exists(s) else os.path.join(path, 'flash.bin')
 
 
 def load_backup(path):
@@ -308,13 +311,15 @@ def mkflash_():
 
 
 def hook_blocks(mk, img):
-    """Product1's blocks we change: the one with the branch to the early hook first (without it nothing of ours runs),
-    then the early hook's code, then v1's hook site"""
-    lvc = 0x100000 + struct.unpack_from('<I', img, 0x100000 + 32)[0]
+    """each firmware bank's blocks we change: the one with the branch to the early hook first (without it nothing of ours
+    runs), then the early hook's code, then v1's hook site. Both banks: a Wii U install goes into either"""
     out = []
-    for x in (mk.EARLY_SITE, mk.EARLY_ADDR, mk.EARLY2_ADDR, mk.V1_SITE):
-        b = (lvc + x) & ~(BLOCK - 1)
-        if b not in out: out.append(b)
+    for bank in (0x100000, 0x500000):
+        off, size, name = struct.unpack_from('<II4s', img, bank + 32)
+        if img[bank + 8:bank + 12] != b'INDX' or name != b'LVC_' or size != mk.LVC_SIZE: continue
+        for x in (mk.EARLY_SITE, mk.EARLY_ADDR, mk.EARLY2_ADDR, mk.V1_SITE):
+            b = (bank + off + x) & ~(BLOCK - 1)
+            if b not in out: out.append(b)
     return out
 
 

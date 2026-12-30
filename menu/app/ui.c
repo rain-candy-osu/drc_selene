@@ -760,7 +760,7 @@ static void system_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "System", "B Back    A Select");
     menu_refresh_info();
     row(l, LV_SYMBOL_POWER, "Boot", M.cfg.autoboot ? "Autoboot" : "Hold A", on_boot, NULL);
-    note(l, M.cfg.autoboot ? "This menu opens every time the GamePad turns on." : "Hold A while turning the GamePad on to open this menu.");
+    note(l, M.cfg.autoboot ? "drc_selene opens when the GamePad turns on. Hold A while turning it on for Nintendo's software." : "Hold A while turning the GamePad on to open drc_selene.");
     { char t[40]; if (!clock_text(t, sizeof t, 1)) strcpy(t, "Not Set"); row(l, WUP_SYMBOL_CLOCK, "Date & Time", t, on_open, date_time_screen); }
     row(l, LV_SYMBOL_DOWNLOAD, "Software Update", NULL, on_update, NULL);
     sw_row_icon(l, WUP_SYMBOL_TERMINAL, "Developer Mode", !M.cfg.debug_off, on_dev);

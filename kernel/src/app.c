@@ -59,6 +59,21 @@ static void bundle_apply(void) {
     klog("bundle: done\n");
 }
 
+/* A start counted, before anything that could hang: one more bit cleared after the newest settings record (no erase).
+   The menu saves its settings anew once it runs, which sets them all again (menu/app/config.c). With two starts in a
+   row that never got there, the early hook leaves Autoboot alone and Nintendo's firmware starts (menu/boot/early.c) */
+void start_begun(void) {
+    static u32 r[25];
+    u32 at = 0, seq = 0, left = 0;
+    for (u32 a = 0x000b0000u; a <= 0x000b1000u; a += 0x1000) {
+        if (flash_read(a, r, sizeof r) || r[0] != 0x47464357u || r[1] != 1 || r[3] != 76 || crc32((const u8 *)(r + 5), 76) != r[4]) continue;
+        if (!at || r[2] > seq) { at = a; seq = r[2]; left = r[24]; }
+    }
+    if (!at || !left) return;
+    left &= left - 1;
+    if (flash_program(at + 96, &left, 4)) klog("start: could not be counted\n");
+}
+
 typedef struct { u32 hdr, end; u32 h[5]; } menu_at;
 static int menu_header(menu_at *m) {
     if (flash_read(m->hdr, m->h, sizeof m->h)) return 0;
@@ -115,7 +130,9 @@ void apps_run(void *unused) {
     for (int staged = 0;;) {
         if (!staged && !stage_menu(pb)) break;
         int menu = !staged;
+        if (!menu) flash_app_begin();
         int r = run_staged(pb);
+        flash_app = 0;
         rumble(0); sensorbar(0); ir_close(); mic_close(); audio_stop(); video_off(); nfc_close(); uic_home_led(0);   /* (whatever the app left on) */
         if (r < 0 && menu) break;
         if (!menu) pb->runs++;

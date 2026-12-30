@@ -23,6 +23,7 @@ Debug options:
 * `MMIOTRACE=f0005800-f0006fff`: trace every access in a physical range
 * `--break <hexaddr>`: stop at a PC and dump registers, recent PCs and blocked kernel calls
 * `HLE_RET=addr:val,...`: make firmware functions return `val` immediately (experiments)
+* `NOROM=1`: start at stage 2 (from the flash) without a boot ROM dump; `--bootrom` then takes any file
 * `RAMDUMP=file` (headless): dump the 4 MiB of RAM on exit
 * `WIFI_DEBUG=1`: log SDIO commands, backplane accesses and dongle ioctls
 * `WATCH=start-end`: log each unique PC that reads a virtual address range

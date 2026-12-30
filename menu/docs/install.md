@@ -21,7 +21,7 @@ Sectors that already hold the new bytes are skipped, so the same command updates
 ### A full backup over Wi-Fi
 
 With Developer Mode on, reading only: `WUP_PORT=tcp:PAD_IP python3 tools/backup.py FOLDER`. It keeps the flash as it is
-(`flash.bin`) and with Nintendo's start-up put back (`stock.bin`). Keep both private, and turn Developer Mode off after.
+(`flash.bin`) and with Nintendo's start-up put back (`stock.bin`, which `gamepad_flash.py restore FOLDER` writes over UART). Keep both private, and turn Developer Mode off after.
 
 ## Over UART (soldering)
 

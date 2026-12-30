@@ -12,6 +12,7 @@ typedef unsigned u32; typedef unsigned char u8;
 
 typedef struct { u32 magic, version, seq, len, crc; config_t c; } rec_t;
 _Static_assert(sizeof(config_t) == 76, "the record's size is fixed: the early hook (boot/early.c) checks it");
+_Static_assert(sizeof(rec_t) == 96, "the kernel counts starts right after it");
 
 static void cp(void *d, const void *s, u32 n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; }
 static int read_rec(u32 addr, rec_t *r) {
@@ -27,6 +28,12 @@ int config_load(config_t *c) {
     newest_seq = n->seq; newest_addr = n == &a ? SECT0 : SECT1;
     cp(c, &n->c, sizeof *c);
     return 1;
+}
+/* the menu runs: the starts the kernel counted after the newest record (kernel/src/app.c start_begun) are finished. A
+   new record has none; saved only if there is something to clear */
+void config_started(const config_t *c) {
+    u32 left;
+    if (newest_addr && !WUPK->flash_read(newest_addr + sizeof(rec_t), &left, 4) && left != ~0u) config_save(c);
 }
 int config_erase(void) {
     newest_seq = 0; newest_addr = 0;

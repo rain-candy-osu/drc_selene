@@ -7,7 +7,9 @@
  * 3-byte addresses, and a soft reset does not reset the chip.
  *
  * flash_erase4k / flash_program write anywhere apps could under Nintendo's firmware, except the start of the flash
- * (flash_may_write): Nintendo's stage 2 and error log (0x0-0xEFFF) are never written. */
+ * (flash_may_write): Nintendo's stage 2 and error log (0x0-0xEFFF) are never written. While an app runs, only the
+ * storage is (the language copy that holds it, libwup/src/fs.c): not Nintendo's firmware, nor the menu and this kernel.
+ * It keeps an app's mistakes out, not an app that drives the flash chip itself. */
 #include "os.h"
 
 #define CS 0xf00050f8u
@@ -44,7 +46,27 @@ int flash_read(u32 addr, void *p, u32 n) {
     return spi_xfer(CS, b, 5, NULL, 0, p, n);
 }
 
+int flash_app;
+static u32 store_lo[2];                                /* the language copies with a littlefs in them (0: none) */
+void flash_app_begin(void) {                           /* (looked for before the app runs: it cannot move it) */
+    for (u32 i = 0; i < 2; i++) {
+        u32 at = 0x900000u + i * 0x800000u;
+        store_lo[i] = 0;
+        for (u32 b = 0; b < 2; b++) {
+            u8 h[16];
+            if (!flash_read(at + b * 4096, h, 16) && !memcmp(h + 8, "littlefs", 8)) store_lo[i] = at;
+        }
+    }
+    flash_app = 1;
+}
+
 int flash_may_write(u32 addr, u32 n) {
+    if (flash_app) {
+        for (int i = 0; i < 2; i++)
+            if (store_lo[i] && addr >= store_lo[i] && n <= 0x800000u && addr - store_lo[i] <= 0x800000u - n) return 1;
+        klog("flash: an app's write at %x refused\n", addr);
+        return 0;
+    }
     return addr >= 0xf000u && addr + n <= 0x2000000u && addr + n >= addr;
 }
 

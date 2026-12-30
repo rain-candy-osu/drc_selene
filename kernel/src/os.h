@@ -163,6 +163,9 @@ int flash_may_write(u32 addr, u32 n);
 int flash_erase4k(u32 addr);
 int flash_erase64k(u32 addr);
 int flash_program(u32 addr, const void *p, u32 n);
+extern int flash_app;                            /* an app runs: it writes to the storage only (app.c) */
+void flash_app_begin(void);
+void start_begun(void);                          /* app.c: a start counted, for the early hook */
 
 /* uic.c: the UIC (buttons, sticks, touch, battery, power), over SPI */
 int uic_cmd(const u8 *out, int nout, u8 *in, int nin);

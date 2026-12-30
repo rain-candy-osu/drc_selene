@@ -26,7 +26,8 @@ Nothing in the boot chain checks signatures or checksums:
 - **The early hook.** The start-up's first instruction (`mov r0, #0xdf`, LVC 0x40) is a branch to `boot/early.c`,
   which sits in two runs of unreferenced NFC debug strings (LVC 0x50408, 764 bytes; LVC 0x50c9c, 688 bytes). Nothing
   of Nintendo's firmware has run yet. It saves the registers, reads the buttons from the power chip over SPI and, if
-  A is held or the menu's Autoboot is on (its settings at 0xB0000), checks that the menu's slot holds a menu and the
+  A is held or the menu's Autoboot is on (its settings at 0xB0000; with both, stock starts; and Autoboot is passed over
+  after two starts in a row that never reached a working menu: `start_begun` in `kernel/src/app.c`), checks that the menu's slot holds a menu and the
   kernel's slot a whole kernel (CRC, through a buffer: nothing in RAM touched yet), then copies the kernel to RAM
   0x10000 and starts it. In every other case it puts back the bus registers it used and the flash's address mode,
   runs the instruction it replaced, and Nintendo's firmware starts exactly as it would have.
