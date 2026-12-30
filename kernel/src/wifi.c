@@ -186,7 +186,10 @@ static u8 *ctl_out; static u32 ctl_max; static int ctl_got, ctl_status, ctl_wait
 
 u32 wifi_chan_frames[4];
 u32 wifi_fc_seen, wifi_tx_drops;                        /* (frames that said "hold data"; sends dropped: a full queue) */
+static u32 rx_lost; static u8 rx_next;
+u32 wifi_rx_lost(void) { return rx_lost; }              /* frames the radio counted that never reached us */
 static void frame_in(const u8 *f, u32 len) {
+    rx_lost += (u8)(f[4] - rx_next); rx_next = (u8)(f[4] + 1);
     u32 chan = f[5] & 15, off = f[7];
     wifi_chan_frames[chan & 3]++;
     tx_max = f[9]; tx_fc = f[8]; if (tx_fc) wifi_fc_seen++;   /* (no brcmfmac clamp: here a window "ahead by over
@@ -262,7 +265,9 @@ void wifi_poll(void) { if (up) { poll_frames(); tx_flush(); } }
 #define TXQ 16
 static struct { u16 len; u8 d[4 + 1600]; } txq[TXQ];
 static u32 txq_r, txq_w, blocked_us;
-static int send_now(u8 *b, u32 len) { b[0] = 0x20; b[1] = b[2] = b[3] = 0; int e = frame_send(2, b, 4 + len); if (!e) wifi_tx_frames++; return e; }
+/* (b[1]: the priority. To the Wii U, IP's own, as Nintendo's firmware sends: a command's answer is 1, which the radio
+   keeps for 25 ms; what is 0 it throws away after 5: stock_settings) */
+static int send_now(u8 *b, u32 len) { b[0] = 0x20; b[1] = b[2] = b[3] = 0; if (radio_stock && len > 34 && b[16] == 8 && !b[17]) b[1] = b[19] >> 5; int e = frame_send(2, b, 4 + len); if (!e) wifi_tx_frames++; return e; }
 static void tx_flush(void) {
     while (txq_r != txq_w && data_ok()) { if (send_now(txq[txq_r % TXQ].d, txq[txq_r % TXQ].len)) break; txq_r++; }
     if (txq_r == txq_w) { blocked_us = 0; return; }
@@ -796,7 +801,7 @@ int wifi_console(int on) {
     if (up) wifi_leave();
     wifi_state = WIFI_OFF; linked = keyed = 0; ptt_due = 0;
     radio_stock = on; up = 0;
-    seq = 0; tx_max = 4; tx_fc = 0; txq_r = txq_w = 0;     /* (as at power-on: the radio's counts start again) */
+    seq = 0; rx_next = 0; rx_lost = 0; tx_max = 4; tx_fc = 0; txq_r = txq_w = 0;     /* (as at power-on: the radio's counts start again) */
     e = wifi_up();
     if (e || !on) { memset(r, 0, sizeof r); return e; }
     u32 n = r[0x20];

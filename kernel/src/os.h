@@ -121,6 +121,7 @@ extern void (*wifi_rx_hook)(const u8 *eth, u32 len);   /* frames for the app's n
 extern void (*wifi_link_hook)(int up);
 void wifi_leave(void);
 u32 wifi_why(void);
+u32 wifi_rx_lost(void);
 void wifi_ordinary(void);
 int wifi_console(int on);                         /* the Wii U's network (wupk.h) */
 void wifi_poll(void);

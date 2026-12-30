@@ -7,12 +7,13 @@ STUB = r'''
 #include <stdint.h>
 #include <stdio.h>
 #define GFX_W 854
+#define CLOCK 0u
 #define GFX_H 480
 #define RGB(r,g,b) 0
 #define WUP_B 1
 #define WUP_TV 2
 enum { font_title, font_label };
-typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void); } wupk_t;
+typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); } wupk_t;
 extern const wupk_t *WUPK;
 #define N(t, f, a) static inline t f a { return (t)0; }
 N(int, wup_audio_queued, (void)) N(int, wup_audio_open, (void)) N(int, wup_audio_queue, (const int16_t *s, int n)) N(int, wup_rumble, (int on))
@@ -41,13 +42,18 @@ int wup_video_open(void) { return 0; }
 int wup_video_need_key(void) { return need; }
 int wup_video_frame(const void *d, unsigned n, int key) { const u8 *p = d; assert(n == 3000); for (int i = 0; i < 3000; i++) assert(p[i] == (u8)(p[0] + i * 13)); got[ngot++] = p[0] | key << 8; return 0; }
 static u32 sq = 1020;                                     /* (the count wraps in the first frames) */
+static u32 now = 1; static int swap; static u8 held[16 + 1400];
 static void send_frame(int id, int key, int lose) {       /* lose: a bit per packet */
     for (int i = 0; i < 3; i++, sq = (sq + 1) & 1023) {
         u8 b[16 + 1400] = { 0 }; int n = i < 2 ? 1400 : 200;
         b[0] = (u8)(0xf0 | sq >> 8); b[1] = (u8)sq; b[2] = (u8)((i == 0 ? 0x40 : i == 2 ? 0x10 : 0) | 8 | n >> 8); b[3] = (u8)n; if (key) b[8] = 0x80;
         for (int j = 0; j < n; j++) b[16 + j] = (u8)(id + (i * 1400 + j) * 13);
-        if (!(lose >> i & 1)) video(b, 16u + (u32)n);
+        if (lose >> i & 1) continue;
+        if (swap && i == 1) { __builtin_memcpy(held, b, sizeof b); continue; }     /* (the 2nd packet after the 3rd) */
+        video(b, 16u + (u32)n, now);
+        if (swap && i == 2) video(held, 16 + 1400, now + 3);
     }
+    now += 16; video_wait(now); now += 16; video_wait(now);
 }
 static void ask_pad(const char *hex, const char *want) {
     u8 q[64]; int n = 0; char out[256] = "";
@@ -57,6 +63,7 @@ static void ask_pad(const char *hex, const char *want) {
     if (strcmp(out, want)) { printf("asked %%s\n said %%s\n want %%s\n", hex, out, want); assert(0); }
 }
 int main(void) {
+    wait_d = malloc(WIN * PKT);
     for (int i = 0; i < HOLD; i++) fr[i].d = malloc(FRAME_MAX);
     send_frame(1, 0, 0); assert(!ngot && ask);            /* nothing before a keyframe */
     for (int i = 2; i < 6; i++) send_frame(i, i == 2, 0);
@@ -67,8 +74,9 @@ int main(void) {
     send_frame(11, 0, 7); send_frame(12, 0, 0); assert(ngot == 7 && ask);        /* a whole frame lost */
     for (int i = 13; i < 16; i++) send_frame(i, i == 13, 0);
     assert(ngot == 10);
-    need = 1; send_frame(16, 0, 0); assert(ngot == 10 && ask); need = 0;         /* the decoder stopped */
-    { u8 b[40] = { 0, 0, 0x4f, 0xff }; video(b, sizeof b); video(b, 3); }     /* a length past the packet */
+    swap = 1; send_frame(16, 0, 0); swap = 0; assert(ngot == 11 && !ask && !seen.late);   /* out of order: put right */
+    need = 1; send_frame(16, 0, 0); assert(ngot == 11 && ask); need = 0;         /* the decoder stopped */
+    { u8 b[40] = { 0, 0, 0x4f, 0xff }; video(b, sizeof b, now); video(b, 3, now); }     /* a length past the packet */
     /* from Nintendo's firmware (the emulator, 2026-12-30) */
     ask_pad("000000000c0001007e0100000040000000000000", "0100000000000100" "02000000140001007e0100000009000000000008190c0117190c0117");
     ask_pad("000000000c0007007e0100000040040a00000000", "0100000000000700" "020000000c0007007e0100080009040a00050000");
@@ -81,7 +89,7 @@ int main(void) {
     ask_pad("02000000000005000000", "0300000000000500");
     ask_pad("00000000ff00050000", "");                    /* a length past the packet */
     assert(!bye); ask_pad("000000000c0014007e0100000042041a00000000", "0100000000001400"); assert(bye);
-    puts("ok: pictures whole and in order, lost packets and frames, answers as Nintendo's");
+    puts("ok: pictures whole and in order, lost and swapped packets, answers as Nintendo's");
     return 0;
 }
 '''.replace('    ask_pad("00000000110 00a00" + 99, "");                /* (too short: nothing) */\n', '')

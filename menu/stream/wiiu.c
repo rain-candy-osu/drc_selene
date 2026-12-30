@@ -18,6 +18,9 @@
 #include "wup_hw.h"
 #include "wupk.h"
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
+#ifndef CLOCK
+#define CLOCK (*(volatile u32 *)0xf0000408u)                  /* ~1 MHz (main.c) */
+#endif
 u32 clock_ms(void);                                       /* (main.c) */
 extern void (*wup__net_log)(const char *s);
 
@@ -31,7 +34,7 @@ static void send_console(int s, const void *d, u32 n) {
 static void uic(u8 a, u8 b, u8 c, u8 n, int nq, void *in) { const u8 q[4] = { a, b, c, n }; WUPK->uic(q, nq, in, nq == 1 && a == 0x10 ? 1 : n); }
 
 /* what came from the console, shown while there is no picture and when it ends: a photo of it says where it stops */
-static struct { u32 rx[NSOCK], whole, keys, gaps, shown, cmd, odd; u8 first[16]; } seen;
+static struct { u32 rx[NSOCK], whole, begun, keys, lost, late, shown, cmd, odd[6]; u8 first[16]; } seen;
 
 /* ---- the picture. Packets of a frame come in order; one missing: the frame is dropped and a keyframe asked for.
    The decoder must never run dry, so it starts with HOLD frames ready */
@@ -58,19 +61,58 @@ static void frame(u8 *d, u32 n, int key) {
     video_on = 1; ask = 0; seen.shown++;
     gfx_brightness(256);
 }
-static void video(const u8 *p, u32 len) {
+static void video_in(const u8 *p, u32 len) {
     static u32 n; static int key;
-    if (len < 16) return;
-    if (!seen.rx[S_VID]) memcpy(seen.first, p, 16);
     u32 seq = (p[0] & 3u) << 8 | p[1], size = (p[2] & 7u) << 8 | p[3];
     if (size > len - 16) return;
-    if (seq != ((vseq + 1) & 1023)) { building = 0; ask = 1; nheld = 0; video_on = 0; seen.gaps++; }   /* (between frames too: a whole one lost) */
+    if (seq != ((vseq + 1) & 1023)) { seen.lost += (seq - vseq - 1) & 1023; building = 0; ask = 1; nheld = 0; video_on = 0; }   /* (between frames too: a whole one lost) */
     vseq = seq;
-    if (p[2] & 0x40) { building = 1; n = 0; key = memchr(p + 8, 0x80, 8) != 0; }
+    if (p[2] & 0x40) { building = 1; n = 0; key = memchr(p + 8, 0x80, 8) != 0; seen.begun += (u32)key; }
     if (!building) return;
     if (n + size > FRAME_MAX) { building = 0; ask = 1; return; }
     memcpy(fr[nheld].d + n, p + 16, size); n += size;
     if (p[2] & 0x10) { building = 0; seen.whole++; seen.keys += (u32)key; frame(fr[nheld].d, n, key); }
+}
+
+/* packets in their order: one that comes early waits for those before it, up to 12 ms or WIN packets */
+#define WIN 32
+#define PKT 1500
+static u8 *wait_d; static u16 wait_n[WIN]; static u32 vnext, hole_ms; static int nwait, vstarted;
+static void video_next(void) {                            /* the next in order, there or given up */
+    u32 i = vnext % WIN;
+    if (wait_n[i]) { video_in(wait_d + i * PKT, wait_n[i]); wait_n[i] = 0; nwait--; }
+    vnext = (vnext + 1) & 1023;
+}
+static void video_wait(u32 now) {                         /* what can go on does; a hole too old is given up */
+    while (nwait) {
+        if (!wait_n[vnext % WIN]) {
+            if (!hole_ms) hole_ms = now ? now : 1;
+            if (now - hole_ms < 12) return;
+        }
+        while (!wait_n[vnext % WIN]) video_next();
+        video_next(); hole_ms = 0;
+    }
+    hole_ms = 0;
+}
+static void video(const u8 *p, u32 len, u32 now) {
+    static int back;
+    if (len < 16 || len > PKT) return;
+    if (!seen.rx[S_VID]) memcpy(seen.first, p, 16);
+    u32 seq = (p[0] & 3u) << 8 | p[1];
+    if (!vstarted) { vstarted = 1; vnext = seq; vseq = seq - 1; }
+    u32 d = (seq - vnext) & 1023;
+    if (d >= 512) {                                       /* behind: too late, or (many in a row) counted anew */
+        seen.late++;
+        if (++back < 16) return;
+        while (nwait) video_next();
+        vnext = seq; d = 0;
+    }
+    back = 0;
+    for (; d >= WIN; d--) video_next();
+    u32 i = seq % WIN;
+    if (!wait_n[i]) nwait++;
+    memcpy(wait_d + i * PKT, p, len); wait_n[i] = (u16)len;
+    video_wait(now);
 }
 
 /* ---- sound (48 kHz stereo) and the motor */
@@ -123,7 +165,9 @@ static void command(const u8 *p, u32 len) {
         case 0x50c: if (an < 4 || a[1] < 2 || a[1] + 2u > an || crc16(a + 2, a[1] - 2u) != (a[a[1]] | a[a[1] + 1] << 8)) err = 5; break;   /* (a setting for the pad: taken, not
                                                              stored: the pad's own settings are the menu's) */
         case 0x518: break;
-        default: err = 4; seen.odd = seen.cmd;
+        case 0x51d: if (an < 32) err = 5; break;          /* (what it sets is not known: Nintendo's says yes to 32 bytes) */
+        default: err = 4;
+            for (int i = 0; i < 6 && seen.odd[i] != seen.cmd; i++) if (!seen.odd[i]) { seen.odd[i] = seen.cmd; break; }
         }
         memcpy(r + 8, q, 12);
         r[11] = err ? 8 : 0; r[12] = 0;
@@ -141,11 +185,11 @@ static void command(const u8 *p, u32 len) {
 /* ---- the controls: the power chip's report as it is, but its first two bytes a count and the battery's level in it.
    The TV button stays here (held a second: the way out) */
 static void controls(u32 now) {
-    static u16 seen, count; static u32 sent, batt_ms; static u8 batt;
+    static u16 seen, count; static u32 sent, sent_us, batt_ms; static u8 batt;
     const volatile u8 *in = wup_input_report();
     u16 seq = (u16)(in[0] | in[1] << 8);
-    if (seq == seen && now - sent < 50) return;
-    seen = seq; sent = now;
+    if ((seq == seen && now - sent < 50) || CLOCK - sent_us < 5400) return;   /* (Nintendo's: 180 a second) */
+    seen = seq; sent = now; sent_us = CLOCK;
     if (!batt_ms || now - batt_ms > 10000) { batt_ms = now ? now : 1; uic(0x10, 0, 0, 0, 1, &batt); }
     u8 m[128];
     for (int i = 0; i < 128; i++) m[i] = in[i];
@@ -161,14 +205,16 @@ static void say(const char *title, const char *sub) {
     gfx_present_all(); gfx_brightness(256);
 }
 static void details(const char *title, const char *sub) {
-    char s[3][120]; int n = 0;
-    snprintf(s[0], sizeof s[0], "Picture %u packets, %u frames, %u key, %u gaps, %u starts", (unsigned)seen.rx[S_VID], (unsigned)seen.whole, (unsigned)seen.keys, (unsigned)seen.gaps, (unsigned)seen.shown);
-    snprintf(s[1], sizeof s[1], "Sound %u, commands %u (last %x, unknown %x), Wi-Fi %d/%x", (unsigned)seen.rx[S_AUD], (unsigned)seen.rx[S_CMD], (unsigned)seen.cmd, (unsigned)seen.odd, WUPK->wifi_state(), (unsigned)WUPK->wifi_why());
+    static char s[5][400]; int n = 0;
+    snprintf(s[0], sizeof s[0], "Picture %u, %u lost, %u late, %u frames, %u of %u key, %u starts", (unsigned)seen.rx[S_VID], (unsigned)seen.lost, (unsigned)seen.late, (unsigned)seen.whole, (unsigned)seen.keys, (unsigned)seen.begun, (unsigned)seen.shown);
+    snprintf(s[1], sizeof s[1], "Sound %u, commands %u (last %x), Wi-Fi %d/%x, radio lost %u", (unsigned)seen.rx[S_AUD], (unsigned)seen.rx[S_CMD], (unsigned)seen.cmd, WUPK->wifi_state(), (unsigned)WUPK->wifi_why(), (unsigned)WUPK->wifi_rx_lost());
     for (int i = 0; i < 16; i++) n += snprintf(s[2] + n, sizeof s[2] - (size_t)n, "%02x%s", seen.first[i], i % 4 == 3 ? " " : "");
+    n = snprintf(s[3], sizeof s[3], "Unknown:"); for (int i = 0; i < 6 && seen.odd[i]; i++) n += snprintf(s[3] + n, sizeof s[3] - (size_t)n, " %x", (unsigned)seen.odd[i]);
+    wup_net_stats(s[4], sizeof s[4]); char *cut = strstr(s[4], " tx="); if (cut) *cut = 0;   /* (rx, rx_dropped) */
     gfx_fill(0, 0, GFX_W, GFX_H, RGB(0x10, 0x12, 0x16));
     gfx_text_c(&font_title, GFX_W / 2, 150, title, RGB(255, 255, 255));
     gfx_text_c(&font_label, GFX_W / 2, 194, sub, RGB(0xa0, 0xa6, 0xae));
-    for (int i = 0; i < 3; i++) gfx_text_c(&font_label, GFX_W / 2, 280 + 34 * i, s[i], RGB(0xa0, 0xa6, 0xae));
+    for (int i = 0; i < 5; i++) gfx_text_c(&font_label, GFX_W / 2, 260 + 34 * i, s[i], RGB(0xa0, 0xa6, 0xae));
     gfx_present_all(); gfx_brightness(256);
 }
 static int way_out(void) {                                /* TV held for a second */
@@ -186,6 +232,7 @@ static void stop_with(const char *title, const char *sub) {   /* shown until B *
 int wiiu_main(void) {
     static u8 b[2048] __attribute__((aligned(4)));
     for (int i = 0; i < HOLD; i++) if (!(fr[i].d = malloc(FRAME_MAX))) return 1;
+    if (!(wait_d = malloc(WIN * PKT))) return 1;
     say("Connecting to the Wii U", "Press B to cancel");
     int e = WUPK->wifi_console(1);                        /* (the radio starts again as Nintendo's: ~2 s) */
     if (e == -10) { stop_with("Not Paired", "Pair this GamePad with your Wii U in Nintendo's firmware first. B: back"); return 0; }
@@ -213,6 +260,8 @@ int wiiu_main(void) {
     for (int i = 0; i < NSOCK; i++) {
         struct sockaddr_in me = { .sin_family = AF_INET, .sin_port = htons(port[i]) };
         sk[i] = socket(AF_INET, SOCK_DGRAM, 0);
+        int tos = 0x20;                                   /* (commands and messages: see the kernel's send_now) */
+        if (i == S_CMD || i == S_MSG) setsockopt(sk[i], IPPROTO_IP, IP_TOS, &tos, sizeof tos);
         int room = 256 * 1024;                            /* (a keyframe comes all at once, more than the 64 KB there is) */
         setsockopt(sk[i], SOL_SOCKET, SO_RCVBUF, &room, sizeof room);
         if (sk[i] < 0 || bind(sk[i], (struct sockaddr *)&me, sizeof me)) return 1;
@@ -231,10 +280,11 @@ int wiiu_main(void) {
                 if (n <= 0) break;
                 if (from.sin_addr.s_addr != htonl(0xc0a8010a)) continue;
                 last_rx = clock_ms();
-                if (i == S_VID) video(b, (u32)n); else if (i == S_AUD) audio(b, (u32)n); else if (i == S_CMD) command(b, (u32)n);
+                if (i == S_VID) video(b, (u32)n, last_rx); else if (i == S_AUD) audio(b, (u32)n); else if (i == S_CMD) command(b, (u32)n);
                 seen.rx[i]++;
             }
         u32 now = clock_ms();
+        video_wait(now);
         controls(now);
         static u32 told;
         if (!seen.shown && now - told > 1000) { told = now; details("Connected to the Wii U", "Waiting for the picture. Hold TV to leave"); }

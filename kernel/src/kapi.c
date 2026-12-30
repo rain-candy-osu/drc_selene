@@ -115,6 +115,7 @@ static const wupk_t table = {
     k_wifi_country,
     k_wifi_console,
     wifi_why,
+    wifi_rx_lost,
 };
 
 void kapi_init(void) {
