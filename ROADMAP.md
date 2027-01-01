@@ -1,0 +1,40 @@
+# Replacing Nintendo's firmware
+
+What the GamePad's stock firmware (7677) does, and where drc_selene stands. The aim: Nintendo's stage 2 loader starts
+drc_selene directly, with no hook in Nintendo's program.
+
+## Before it can start alone
+
+- [ ] The kernel as the bank's `LVC_` section, started by stage 2 (the emulator first)
+- [ ] Keep what we read from Nintendo's bank: the `WIFI` section (the radio's firmware) and, **inside `LVC_`**, the
+      radio's board settings (`nvramver=`, `kernel/src/radio.c`) and the NFC patch (0xb47bf, `kernel/src/nfc.c`)
+- [ ] A way back: Nintendo's firmware kept in the other bank, and a switch to it
+- [ ] A rescue for a menu that will not start: stage 2 has no fallback of its own
+- [ ] The serial (UART) restore tested on the pad
+- [ ] Updates without the Wii U installer, which needs Nintendo's firmware: Software Update or Wi-Fi
+- [ ] Starts that are not the Power button (the UIC's boot mode: SYNC 5, console update 6, TV 9): each given a meaning
+- [ ] Low battery: a warning and a clean power-off (the menu only shows the level)
+
+## Playing on the Wii U
+
+- [x] Joining the console with the pairing Nintendo's firmware made (it is in the power chip, so it stays)
+- [x] Picture and sound
+- [ ] Buttons, sticks, touch, motion, rumble: written, to be confirmed on a console
+- [ ] Pairing with a new console (SYNC, the four symbols)
+- [ ] Connecting at power-on, and again after a lost connection
+- [ ] Microphone, camera, NFC (amiibo): the drivers exist for apps, the Wii U link does not use them
+- [ ] The sensor bar when a game asks for it: the same
+- [ ] The screen's refresh in step with the console's
+- [ ] The settings the console sends the pad (taken, not applied)
+- [ ] Wii mode on the GamePad: not looked at
+
+## On its own
+
+- [x] TV remote, brightness, volume, battery level, Wi-Fi settings, power off
+- [ ] Turning the Wii U on from the GamePad
+- [ ] Dimming and turning off when left alone
+- [ ] Quick Start Menu, and notifications while the pad is off
+
+## Not planned
+
+- The dev-kit menu, and firmware updates sent by the console
