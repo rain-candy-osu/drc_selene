@@ -8,7 +8,7 @@
  * The protocol follows Vanilla (https://github.com/vanilla-wiiu/vanilla, lib/gamepad: GPL, no version named, so used
  * here under this project's GPL-3.0-or-later, by its section 9), and the answers Nintendo's firmware 7677 gave a test
  * console in the emulator. The picture is each frame's bare slice data, as the hardware decoder takes it.
- * Not yet: the camera, NFC, and the screen's refresh kept in step with the console's. */
+ * Not yet: NFC, and the screen's refresh kept in step with the console's. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,7 @@ static void send_console(int s, const void *d, u32 n) {
 static void uic(u8 a, u8 b, u8 c, u8 n, int nq, void *in) { const u8 q[4] = { a, b, c, n }; WUPK->uic(q, nq, in, nq == 1 && a == 0x10 ? 1 : n); }
 
 /* what came from the console, shown while there is no picture and when it ends: a photo of it says where it stops */
-static struct { u32 rx[NSOCK], whole, begun, keys, lost, late, shown, cmd, odd[6], marked, asked, config, slow, mics; u8 start[16]; } seen;             /* (start: the last frame's first header) */
+static struct { u32 rx[NSOCK], whole, begun, keys, lost, late, shown, cmd, odd[6], marked, asked, config, slow, mics, cams; u8 start[16]; } seen;             /* (start: the last frame's first header) */
 
 /* ---- the picture. Packets of a frame come in order; one missing: the frame is dropped and a keyframe asked for.
    The decoder must never run dry, so it starts with HOLD frames ready */
@@ -44,6 +44,7 @@ static struct { u32 rx[NSOCK], whole, begun, keys, lost, late, shown, cmd, odd[6
 static struct { u8 *d; u32 n; int key; } fr[HOLD];
 static u32 nheld, vseq, asked_ms, video_on; static volatile u32 ask;
 static volatile int video_open, want_open;                /* (opened by the main loop: this runs in the network's thread) */
+static volatile u32 vts, vts_ms;                          /* the console's last picture time (microseconds), and when it came */
 static int building;                                      /* a frame is being put together in fr[nheld] */
 static void frame(u8 *d, u32 n, int key) {
     if (video_on) {
@@ -98,6 +99,7 @@ static void video_wait(u32 now) {                         /* what can go on does
 static void video(const u8 *p, u32 len, u32 now) {
     static int back;
     if (len < 16 || len > PKT) return;
+    vts = (u32)p[4] << 24 | (u32)p[5] << 16 | (u32)p[6] << 8 | p[7]; vts_ms = now;
     if (p[2] & 0x40) memcpy(seen.start, p, 16);
     if (memchr(p + 8, 0x80, 8)) seen.marked++;
     u32 seq = (p[0] & 3u) << 8 | p[1];
@@ -158,6 +160,39 @@ static void mic(void) {
     count++; seen.mics++; have = 0;
 }
 
+/* ---- the camera, while the console asks for it: 640 x 480 from the hardware encoder, as it comes (bare slice data,
+   the first after a start a keyframe), in packets like the console's own picture, to its picture port (the layout as
+   Barista's, read from a real pad). Every frame needs the one before: none is dropped here, the next is read only
+   when the last is out, and the encoder starts over by itself if that takes too long.
+   shortcut: our sensor runs ~59 frames a second, a real pad sends ~30; halve it in kernel/src/camera.c if the console
+   stumbles */
+#define CAM_PART 1400
+static int cam_want, cam_is;                              /* asked for; encoding */
+static void cam(u32 now) {
+    static u8 f[0x10000] __attribute__((aligned(4))), m[16 + CAM_PART] __attribute__((aligned(4)));
+    static u32 len, pos, run, ts; static u16 seq; static int key;
+    if (!cam_want || !video_open) { if (cam_is) { wup_camera_encode_close(); cam_is = 0; } return; }   /* (the encoder needs the decoder) */
+    if (!cam_is) { if (wup_camera_encode_open()) return; cam_is = 1; len = 0; run = ~0u; }
+    if (!len) {
+        int n = wup_camera_encode_read(f, sizeof f);
+        if (n <= 0) return;
+        u32 r = wup_camera_encode_starts(); key = r != run; run = r;
+        len = (u32)n; pos = 0; ts = vts + (now - vts_ms) * 1000;
+    }
+    for (int parts = 0; len && parts < 4 && wup_net_tx_room() > 6; parts++) {
+        u32 k = len - pos < CAM_PART ? len - pos : CAM_PART, end = pos + k == len;
+        m[0] = (u8)(0xf0 | (seq >> 8 & 3)); m[1] = (u8)seq;
+        m[2] = (u8)((pos ? 0 : 0x40) | (end ? 0x30 : 0) | 8 | k >> 8); m[3] = (u8)k;   /* (frame begins, ends; a time) */
+        m[4] = (u8)(ts >> 24); m[5] = (u8)(ts >> 16); m[6] = (u8)(ts >> 8); m[7] = (u8)ts;
+        memset(m + 8, 0, 8);
+        u8 *o = m + 8; if (key) *o++ = 0x80; *o = 0x82;   /* (keyframe; frame rate 59.94) */
+        memcpy(m + 16, f + pos, k);
+        send_console(S_VID, m, 16 + k);
+        seq++; pos += k;
+        if (end) { len = 0; seen.cams++; }
+    }
+}
+
 /* ---- commands: {type 0 ask, 1 taken, 2 answer, 3 answer taken; what; length; number} (u16, little endian), then for
    "what" 0: 7E 01 ids[3] flags service method error[2] length[2] (big endian), data */
 static u8 eeprom[0x300], uic_ver[4];                       /* (read once: the console asks for them over and over) */
@@ -190,6 +225,8 @@ static void command(const u8 *p, u32 len) {
             memcpy(o, v, n = 28); memcpy(o + 12, uic_ver, 4); break;
         }
         case 0x405: case 0x40b: o[0] = 0; n = 1; break;
+        case 0x408: break;                                /* (written and read back before the camera is opened) */
+        case 0x409: { static const u8 v[4] = { 0x00, 0x02, 0x07, 0xde }; memcpy(o, v, n = 4); break; }
         case 0x40a: err = 5; break;
         case 0x41a: if (q[5] == 0x42) bye = 1; return;
         case 0x506: seen.config++; memcpy(o, uic_ver, 4); memcpy(o + 4, eeprom, sizeof eeprom); n = 4 + sizeof eeprom;
@@ -211,10 +248,12 @@ static void command(const u8 *p, u32 len) {
         r[13] = (u8)((q[5] & 0x3c) << 3 | (q[5] >> 3 & 0xfc) | 1);
         r[16] = 0; r[17] = (u8)err; r[18] = (u8)(n >> 8); r[19] = (u8)n;
         n += 12;
-    } else if (p[2] == 1 && !p[3]) {                      /* the microphone and camera (the microphone: q[4] on or off) */
+    } else if (p[2] == 1 && !p[3]) {                      /* the microphone and camera (on or off: the microphone q[4], the camera q[16]) */
         if (size >= 5) mic_want = q[4] != 0;
+        if (size >= 18) cam_want = q[16] != 0;
         static const u8 v[16] = { 0, 0x16, 0, 0x19, 0, 0, 0, 0, 0x80, 0, 0x40 };
         memcpy(r + 8, v, n = 16);
+        r[8 + 13] = (u8)cam_want;                         /* (the pad says the camera is on while it runs) */
     } else if (p[2] != 2 || p[3]) return;                 /* (2: the time) */
     r[0] = 2; r[4] = (u8)n; r[5] = (u8)(n >> 8);
     send_console(S_CMD, r, 8 + n);
@@ -246,7 +285,7 @@ static void details(const char *title, const char *sub) {
     static char s[7][400]; int n = 0;
     snprintf(s[0], sizeof s[0], "Picture %u, %u lost, %u late, %u frames, %u of %u key, %u starts", (unsigned)seen.rx[S_VID], (unsigned)seen.lost, (unsigned)seen.late, (unsigned)seen.whole, (unsigned)seen.keys, (unsigned)seen.begun, (unsigned)seen.shown);
     snprintf(s[1], sizeof s[1], "Sound %u, commands %u (last %x), Wi-Fi %d/%x, radio lost %u", (unsigned)seen.rx[S_AUD], (unsigned)seen.rx[S_CMD], (unsigned)seen.cmd, WUPK->wifi_state(), (unsigned)WUPK->wifi_why(), (unsigned)WUPK->wifi_rx_lost());
-    snprintf(s[2], sizeof s[2], "Asked %u, key packets %u, config %u, slowest %u ms, mic %u", (unsigned)seen.asked, (unsigned)seen.marked, (unsigned)seen.config, (unsigned)seen.slow, (unsigned)seen.mics);
+    snprintf(s[2], sizeof s[2], "Asked %u, key packets %u, config %u, slowest %u ms, mic %u, cam %u", (unsigned)seen.asked, (unsigned)seen.marked, (unsigned)seen.config, (unsigned)seen.slow, (unsigned)seen.mics, (unsigned)seen.cams);
     for (int i = 0; i < 16; i++) n += snprintf(s[3] + n, sizeof s[3] - (size_t)n, "%02x%s", seen.start[i], i % 4 == 3 ? " " : "");
     n = snprintf(s[4], sizeof s[4], "Unknown:"); for (int i = 0; i < 6 && seen.odd[i]; i++) n += snprintf(s[4] + n, sizeof s[4] - (size_t)n, " %x", (unsigned)seen.odd[i]);
     wup_net_stats(s[5], sizeof s[5]);                     /* (two lines of it: frames, then lwIP's buffers) */
@@ -336,7 +375,7 @@ int wiiu_main(void) {
         struct sockaddr_in me = { .sin_family = AF_INET, .sin_port = htons(port[i]) };
         sk[i] = socket(AF_INET, SOCK_DGRAM, 0);
         int tos = 0x20;                                   /* (see the kernel's send_now) */
-        if (i == S_CMD || i == S_AUD) setsockopt(sk[i], IPPROTO_IP, IP_TOS, &tos, sizeof tos);
+        if (i == S_CMD || i == S_AUD || i == S_VID) setsockopt(sk[i], IPPROTO_IP, IP_TOS, &tos, sizeof tos);
         if (sk[i] < 0 || bind(sk[i], (struct sockaddr *)&me, sizeof me)) return 1;
     }
     wup_audio_open();
@@ -359,12 +398,16 @@ int wiiu_main(void) {
                 if (from.sin_addr.s_addr != htonl(0xc0a8010a)) continue;
                 last_rx = *WUPK->ms;
                 if (i == S_AUD) audio(b, (u32)n); else if (i == S_CMD) command(b, (u32)n);
+                else if (i == S_MSG && b[0] == 1 && cam_is) {   /* (as the pad asks the console for a keyframe) */
+                    static u32 at; if (clock_ms() - at > 1000) { at = clock_ms(); wup_camera_encode_restart(); }
+                }
                 seen.rx[i]++;
             }
         u32 now = clock_ms();
         if (want_open && !video_open) { readout_stop(); gfx_brightness(0); video_open = !wup_video_open(); want_open = 0; }
         controls(now);
         mic();
+        cam(now);
         if (ask && now - asked_ms > 100) {
             static const u8 m[4] = { 1 };                 /* (each second one at priority 1: which of them a console heeds is not known) */
             int tos = seen.asked++ & 1 ? 0x20 : 0;
@@ -374,6 +417,7 @@ int wiiu_main(void) {
         if (WUPK->wifi_state() != 2 && (int)(*WUPK->ms - last_rx) > 8000) lost = 1;
     }
     mic_want = 0; mic();                                  /* (off) */
+    cam_want = 0; cam(0);
     WUPK->red_led(0);
     wup_net_direct(0, 0);
     readout_stop();

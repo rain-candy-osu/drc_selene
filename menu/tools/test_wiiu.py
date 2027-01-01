@@ -28,6 +28,7 @@ N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(int, wu
 #define gfx_brightness(l) (void)0
 int wup_video_open(void), wup_video_need_key(void), wup_video_frame(const void *d, unsigned n, int key);
 int wup_mic_open(void), wup_mic_read(int16_t *out, int max); void wup_mic_close(void);
+int wup_camera_encode_open(void), wup_camera_encode_read(void *f, int max), wup_net_tx_room(void); unsigned wup_camera_encode_starts(void); void wup_camera_encode_close(void), wup_camera_encode_restart(void);
 '''
 TEST = r'''
 #include <assert.h>
@@ -43,6 +44,13 @@ static const wupk_t k = { uic_stub, 0, 0, 0 };
 const wupk_t *WUPK = &k; void (*wup__net_log)(const char *); u32 clock_ms(void) { return 0; } int pair_main(void) { return 0; }
 static int got[64], ngot, need;
 static int recording, heard;
+static int filming, camn;
+int wup_camera_encode_open(void) { filming = 1; return 0; }
+void wup_camera_encode_close(void) { filming = 0; }
+void wup_camera_encode_restart(void) {}
+unsigned wup_camera_encode_starts(void) { return 1; }
+int wup_camera_encode_read(void *f, int max) { assert(filming && max >= 3000); memset(f, camn++, 3000); return 3000; }
+int wup_net_tx_room(void) { return 16; }
 int wup_mic_open(void) { recording = 1; return 0; }
 void wup_mic_close(void) { recording = 0; }
 int wup_mic_read(int16_t *o, int max) { assert(recording); int n = max < 500 ? max : 500; for (int i = 0; i < n; i++, heard++) o[i] = (int16_t)(heard * 2); return n; }
@@ -68,7 +76,7 @@ static void ask_pad(const char *hex, const char *want) {
     for (; hex[2 * n]; n++) { unsigned v; sscanf(hex + 2 * n, "%%2x", &v); q[n] = (u8)v; }
     nsaid = 0; command(q, (u32)n);
     for (int i = 0; i < nsaid && i < 100; i++) sprintf(out + 2 * i, "%%02x", said[i]);
-    if (strcmp(out, want)) { printf("asked %%s\n said %%s\n want %%s\n", hex, out, want); assert(0); }
+    if (strcmp(out, want)) { printf("asked %%s\n said %%s\n want %%s\n", hex, out, want); fflush(stdout); assert(0); }
 }
 int main(void) {
     wait_d = malloc(WIN * PKT);
@@ -116,6 +124,19 @@ int main(void) {
         assert(r ? e[0x104] == (u8)c && e[0x105] == c >> 8 : e[0x104] == 0x5a && e[0x105] == 0x5a);
     }
     wiiu_region = 0;
+    ask_pad("000000000c0030007e0100000040040900000000", "0100000000003000" "02000000100030007e01000000090409" "00000004000207de");
+    {                                                    /* the camera: on, frames as the console's picture */
+        u8 q[8 + 48] = { 0, 0, 1, 0, 48, 0, 0x31, 0 }; q[8 + 16] = 1;
+        nsaid = 0; command(q, sizeof q); assert(nsaid == 8 + 8 + 16 && said[16 + 13] == 1);
+        video_open = 1; vts = 5000; vts_ms = 10;
+        nsaid = 0; cam(12);
+        assert(filming && nsaid == 3000 + 3 * 16);
+        const u8 *a = said, *c = said + 2 * 1416;
+        assert(a[0] == 0xf0 && a[1] == 0 && a[2] == (0x48 | 5) && a[3] == 0x78 && a[6] == 0x1b && a[7] == 0x58 && a[8] == 0x80 && a[9] == 0x82);
+        assert(c[1] == 2 && c[2] == 0x38 && c[3] == 200);
+        nsaid = 0; cam(12); assert(said[1] == 3 && said[8] == 0x82 && said[9] == 0);   /* the next is no keyframe */
+        q[8 + 16] = 0; nsaid = 0; command(q, sizeof q); cam(12); assert(!filming && said[16 + 13] == 0);
+    }
     assert(!bye); ask_pad("000000000c0014007e0100000042041a00000000", "0100000000001400"); assert(bye);
     puts("ok: pictures whole and in order, lost and swapped packets, answers as Nintendo's");
     return 0;
