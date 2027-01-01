@@ -59,7 +59,7 @@ void power_off(void) {                             /* (also the Power button: in
     }
 }
 static void k_power_off(void) { power_off(); }
-/* the chip restarts the SoC in a UIC boot mode (0: ordinary). The flash first back to 3-byte addresses: a restart does
+/* the chip restarts the SoC in a UIC boot mode (1: plain restart). The flash first back to 3-byte addresses: a restart does
    not reset it, and the boot ROM could not read it (flash.c). Returns only if there was no restart */
 void soc_restart(int mode) {
     const u8 c[2] = { 0x01, (u8)mode };
@@ -73,7 +73,7 @@ static void k_reboot(void) {                       /* (no restart: off, and Powe
     uic_home_led(0);
     uic_power_light(0, 0);
     lcd_off();
-    soc_restart(0);
+    soc_restart(1);                               /* (1 restarts, on the pad; 0 it ignores) */
     power_off();
 }
 static int k_flash_write(u32 a, const void *p, u32 n) { return flash_program(a, p, n); }

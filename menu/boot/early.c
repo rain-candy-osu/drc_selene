@@ -118,13 +118,14 @@ static void restore(void) { for (int i = 9; i >= 0; i--) if (i != 5) REG(regs[i]
 
 __attribute__((noinline)) static void pause(void) { for (volatile u32 w = 0; w < 200000; w++) ; }
 
-/* 1: an ordinary start. The UIC's boot mode (05) is not 0 when it restarted the pad for something of Nintendo's
+/* 1: an ordinary start. The UIC's boot mode (05) is above 1 when it restarted the pad for something of Nintendo's
    firmware (pairing, the TV button, a console's firmware update): Autoboot steps aside then (A works as always).
    The UIC wants a pause between commands: asked at once after the report, a pad said 0 on a start that was 6 */
 __attribute__((noinline)) static int ordinary(void) {
     static const u8 mode = 0x05;
     pause();
-    return !xfer(UIC_CS, &mode, 1, BUF, 1) && !*(const volatile u8 *)BUF;
+    int e = xfer(UIC_CS, &mode, 1, BUF, 1);
+    return !(e | *(const volatile u8 *)BUF >> 1);   /* (0, or 1: Settings > Reboot) */
 }
 
 int early_main(void) {

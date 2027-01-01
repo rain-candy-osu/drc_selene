@@ -729,7 +729,7 @@ static void reboot_go(void) {
 }
 static void on_reboot(lv_event_t *e) {
     (void)e;
-    wup_alert("Reboot the GamePad?", M.cfg.autoboot ? NULL : "Hold A as it restarts to come back to drc_selene. Without A, Nintendo's software starts.", "Reboot", "Cancel", reboot_go, 0);
+    wup_alert("Reboot the GamePad?", M.cfg.autoboot ? NULL : "Hold A as it restarts to come back to drc_selene.", "Reboot", "Cancel", reboot_go, 0);
 }
 static void settings_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Settings", "B Back    A Select");
