@@ -22,7 +22,7 @@ drc_selene directly, with no hook in Nintendo's program.
 - [x] Joining the console with the pairing Nintendo's firmware made (it is in the power chip, so it stays)
 - [x] Picture and sound
 - [ ] Buttons, sticks, touch, motion, rumble: written, to be confirmed on a console
-- [x] Pairing with a new console (SYNC, the four symbols): `menu/stream/pair.c`; to be confirmed on a console
+- [x] Pairing with a new console (SYNC, the four symbols): `menu/stream/pair.c`, confirmed on a console
 - [ ] Connecting at power-on, and again after a lost connection
 - [ ] Microphone, camera, NFC (amiibo): the drivers exist for apps, the Wii U link does not use them
 - [ ] The sensor bar when a game asks for it: the same
