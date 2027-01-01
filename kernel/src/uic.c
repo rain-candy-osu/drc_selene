@@ -44,7 +44,8 @@ void uic_home_led(int level) {
 /* the power light's blue and red (LEDs 1 and 2: wuptool.py's list). The UIC doesn't light the blue by itself under this
    kernel, so the input task sends what is lit again every second. An "off" for one colour puts out the other one too
    (seen on a pad: a steady blue only flashed with "red off" sent after it), so the offs go first. The UIC keeps the
-   light through power-off, as for the HOME light */
+   light through power-off, as for the HOME light. The two never light at once (the last one sent wins), so for purple
+   they swap every 4 ms (seen on a pad: a much slower swap already looked purplish, but blinked) */
 static u8 power_light[2];                             /* blue, red */
 static void light_send(int i) { u8 c[3] = { 0x08, (u8)(1 + i), power_light[i] }; uic_cmd(c, 3, NULL, 0); }
 void uic_light_refresh(void) {
@@ -54,6 +55,12 @@ void uic_power_light(int blue, int red) {
     power_light[0] = blue ? 255 : 0; power_light[1] = red ? 255 : 0;
     for (int i = 0; i < 2; i++) if (!power_light[i]) light_send(i);
     uic_light_refresh();
+}
+void uic_light_tick(void) {                            /* every 4 ms: input.c */
+    static u32 t;
+    t++;
+    if (power_light[0] && power_light[1]) light_send((int)(t & 1));
+    else if (!(t % 250)) uic_light_refresh();
 }
 
 /* LCD power: LVC sends 12 00 with the panel's "display off", 12 01 after its "display on" */
