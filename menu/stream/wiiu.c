@@ -423,7 +423,8 @@ int wiiu_main(void) {
     readout_stop();
     wup_rumble(0);
     gfx_brightness(0); wup_video_close();                 /* (the screen was the decoder's) */
-    details(lost ? "Connection Lost" : bye ? "The Wii U Turned Off" : "Disconnected", "B: back");
+    if (bye) WUPK->power_off();                           /* (with the console, as the stock firmware does) */
+    details(lost ? "Connection Lost" : "Disconnected", "B: back");
     while (wup_buttons() & (WUP_B | WUP_TV)) wup_sleep(16);
     while (!(wup_buttons() & WUP_B)) wup_sleep(16);
     static char st[400]; wup_net_stats(st, sizeof st); wup_log("wiiu: ended: "); wup_log(st); wup_log("\n");
