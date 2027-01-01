@@ -641,7 +641,10 @@ static int join_name(void) {                               /* SET_SSID: look for
 }
 static void link_event(u32 type, u32 status, u32 flags) {
     if (type < 128) wifi_events[type]++;
-    if (wifi_state == WIFI_OFF) return;
+    if (wifi_state == WIFI_OFF) {                          /* (pairing joins by itself: only what went wrong is kept, for its screen) */
+        if (radio_stock && status && type != 26 && type != 82 && type != 46) why = type << 16 | (status & 0xffff);
+        return;
+    }
     if (wifi_state == WIFI_JOINING && type != 26 && type != 82) klog("wifi: event %u status %u flags %x\n", type, status, flags);
     if (status && type != 26 && type != 82 && type != 46) why = type << 16 | (status & 0xffff);
     if (type == 16) {                                      /* LINK */
@@ -819,7 +822,7 @@ int wifi_console(int on) {                                 /* (2: the radio as N
     int e = on == 1 ? pairing(r) : 0;
     if (e) { klog("wifi: no pairing with a Wii U (%d)\n", e); return e; }
     if (up) wifi_leave();
-    wifi_state = WIFI_OFF; linked = keyed = 0; ptt_due = 0;
+    wifi_state = WIFI_OFF; linked = keyed = 0; ptt_due = 0; why = 0;
     radio_stock = on != 0; up = 0;
     seq = 0; rx_next = 0; rx_lost = 0; tx_max = 4; tx_fc = 0; txq_r = txq_w = 0;     /* (as at power-on: the radio's counts start again) */
     e = wifi_up();

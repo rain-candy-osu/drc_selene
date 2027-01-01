@@ -18,11 +18,12 @@ u32 clock_ms(void);                                     /* (main.c) */
 int wiiu_main(void);                                    /* (wiiu.c) */
 
 static char detail[80];                                 /* how far a failed exchange got, for a report */
-static int best;
+static int best, way;                                  /* way: which kind of join (WAYS) is being tried */
 static void note(int step, int why, int frames) {       /* the attempt that got furthest stays */
     static const char *const end[] = { "no answer", "the console ended it", "its message didn't check out", "its message came in pieces" };
     if (step < best) return;
-    best = step; snprintf(detail, sizeof detail, "Step %d of 8, %s, %d received", step, end[why], frames);
+    u32 r = WUPK->wifi_why();                           /* (the radio's last complaint: event.status) */
+    best = step; snprintf(detail, sizeof detail, "Step %d of 8, %s, %d received, radio %u.%u, way %d", step, end[why], frames, (unsigned)(r >> 16), (unsigned)(r & 0xffff), way + 1);
 }
 static int held_b(void) { return (wup_buttons() & (WUP_B | WUP_TV)) != 0; }
 /* a message; with yes, A's word: waits -> 1 for A, 0 for B. Without: shown, and returns at once */
@@ -146,15 +147,21 @@ static void noise(u8 out[80]) {                          /* the sensors' last bi
     }
     for (u8 i = 0; i < 3; i++) { u8 h[32]; br_sha256_context d = c; br_sha256_update(&d, &i, 1); br_sha256_out(&d, h); memcpy(out + 32 * i, h, i == 2 ? 16 : 32); }
 }
+/* The first is what Nintendo's firmware does with a test console in the emulator. A real console turned that one down
+ * (the join never happened), so the others are tried in turn: by name only, as the join that connects does, and with
+ * other ciphers announced. */
+#define WAYS 4
+static const struct { u8 wsec, by_name; } ways[WAYS] = { { 2, 0 }, { 2, 1 }, { 0, 1 }, { 6, 0 } };
 static int exchange(const console_t *c, const u8 *symbols, wps_net_t *net) {
     static u8 out[WPS_FRAME]; u8 rnd[80], j[50]; int e, k = 0, s = WPS_FAILED, frames = 0, why = 0;
     /* as Nintendo's: infrastructure, open system, "TKIP" (the network says it is protected), no WPA, this very console */
-    if (set32(20, 1) || set32(22, 0) || set32(134, 2) || set32(165, 0)) { note(1, 0, 0); return WPS_FAILED; }
+    if (set32(20, 1) || set32(22, 0) || set32(134, ways[way].wsec) || set32(165, 0)) { note(1, 0, 0); return WPS_FAILED; }
     memset(j, 0, sizeof j); j[0] = (u8)c->n; memcpy(j + 4, c->ssid, c->n); memcpy(j + 36, c->bssid, 6);
-    if (ioctl(26, j, sizeof j, sizeof j, 1)) { note(1, 0, 0); return WPS_FAILED; }
+    u32 jn = ways[way].by_name ? 36 : sizeof j;
     for (int t = 0; ; t++) {
+        if (!(t % 30) && ioctl(26, j, jn, jn, 1)) { note(1, 0, 0); return WPS_FAILED; }   /* (asked again: one look can miss it) */
         wup_sleep(100);
-        if (held_b() || t > 60) { note(2, 0, 0); goto out; }
+        if (held_b() || t > 70) { note(2, 0, 0); goto out; }
         e = ioctl(23, 0, 0, 8, 0);
         if (!e && !memcmp(io, c->bssid, 6)) break;
     }
@@ -191,9 +198,10 @@ int pair_main(void) {
         tell("Looking for the Wii U", "Keep the symbols on the TV.", 0);
         int e = WUPK->wifi_console(2), s = WPS_FAILED, found = 0;
         if (e) { if (!tell("Couldn't Start Wi-Fi", "Turn the GamePad off and on if it happens again.", "try again")) return 0; continue; }
+        int tries = 0;
         for (u32 t0 = clock_ms(); s == WPS_FAILED && clock_ms() - t0 < 60000 && !held_b(); ) {
             int n = look(c, 4);
-            for (int i = 0; i < n && s == WPS_FAILED && !held_b(); i++) { if (!found++) tell("Pairing", "Found it. This takes a few seconds.", 0); s = exchange(&c[i], in, &net); }
+            for (int i = 0; i < n && s == WPS_FAILED && !held_b(); i++) { if (!found++) tell("Pairing", "Found it. This takes a few seconds.", 0); way = tries++ % WAYS; s = exchange(&c[i], in, &net); }
         }
         if (s == WPS_DONE) {
             detail[0] = 0;
