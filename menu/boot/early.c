@@ -116,6 +116,13 @@ static const u32 regs[10] = { 0xf0004000u, 0xf0004400u, 0xf0004404u, 0xf0004418u
 static void save(void) { for (int i = 0; i < 10; i++) saved[i] = REG(regs[i]); }
 static void restore(void) { for (int i = 9; i >= 0; i--) if (i != 5) REG(regs[i]) = saved[i]; }
 
+/* 1: an ordinary start. The UIC's boot mode (05) is not 0 when it restarted the pad for something of Nintendo's
+   firmware (pairing, the TV button, a console's firmware update): Autoboot steps aside then (A works as always) */
+__attribute__((noinline)) static int ordinary(void) {
+    static const u8 mode = 0x05;
+    return !xfer(UIC_CS, &mode, 1, BUF, 1) && !*(const volatile u8 *)BUF;
+}
+
 int early_main(void) {
     save();
     const u8 *r = (const u8 *)BUF;
@@ -125,7 +132,7 @@ int early_main(void) {
         if (!xfer(UIC_CS, &report, 1, BUF, 128) && r[127] == (u8)~r[0]) { held = (u32)(r[2] << 8 | r[3]); break; }
         for (volatile u32 w = 0; w < 200000; w++) ;
     }
-    boot_kernel(held & BTN_A);                                 /* (back only if there is no whole kernel) */
+    if (held & BTN_A || ordinary()) boot_kernel(held & BTN_A); /* (back only if there is no whole kernel) */
     restore();
     return 0;
 }

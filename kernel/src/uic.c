@@ -42,14 +42,17 @@ void uic_home_led(int level) {
 }
 
 /* the power light's blue and red (LEDs 1 and 2: wuptool.py's list). The UIC doesn't light the blue by itself under this
-   kernel, and a blue sent once at start-up didn't stay (the same command later lit it: seen on a pad, 2027-01-01), so the
-   input task sends both again every second. The UIC keeps them through power-off, as for the HOME light */
+   kernel, so the input task sends what is lit again every second. An "off" for one colour puts out the other one too
+   (seen on a pad: a steady blue only flashed with "red off" sent after it), so the offs go first. The UIC keeps the
+   light through power-off, as for the HOME light */
 static u8 power_light[2];                             /* blue, red */
+static void light_send(int i) { u8 c[3] = { 0x08, (u8)(1 + i), power_light[i] }; uic_cmd(c, 3, NULL, 0); }
 void uic_light_refresh(void) {
-    for (int i = 0; i < 2; i++) { u8 c[3] = { 0x08, (u8)(1 + i), power_light[i] }; uic_cmd(c, 3, NULL, 0); }
+    for (int i = 0; i < 2; i++) if (power_light[i]) light_send(i);
 }
 void uic_power_light(int blue, int red) {
     power_light[0] = blue ? 255 : 0; power_light[1] = red ? 255 : 0;
+    for (int i = 0; i < 2; i++) if (!power_light[i]) light_send(i);
     uic_light_refresh();
 }
 

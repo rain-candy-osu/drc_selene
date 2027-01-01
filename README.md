@@ -5,6 +5,7 @@ Changed here (December 2026): the name, a new home screen, and Software Update l
 
 **Going back to Nintendo's software**
 - Without Autoboot, just turn the GamePad on; hold A for drc_selene. With Autoboot (Settings > System > Boot) it is the
+- Autoboot steps aside when the pad restarts for pairing, the TV button or a console firmware update.
   other way round: hold A for Nintendo's.
 - With Autoboot, two starts in a row that don't get as far as a working menu: the next one is Nintendo's. Hold A to try
   drc_selene again.
@@ -24,7 +25,7 @@ Changed here (December 2026): the name, a new home screen, and Software Update l
 **Connect to Wii U (experimental)**
 - Settings > Connect to Wii U: drc_selene as the console's own GamePad, with the pairing Nintendo's firmware made. Picture,
   sound, buttons, sticks, touch, motion and rumble. Hold TV for a second to leave.
-- Picture and sound work with a real Wii U, and the power light is purple while connected. Not there yet: microphone, camera, NFC, and pairing.
+- Picture and sound work with a real Wii U, and the power light adds red to its blue while connected. Not there yet: microphone, camera, NFC, and pairing.
 - The protocol follows [Vanilla](https://github.com/vanilla-wiiu/vanilla) (GPL), whose authors worked it out.
 
 The rest of this page is the original's.
