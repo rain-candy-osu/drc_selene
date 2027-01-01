@@ -59,7 +59,23 @@ void power_off(void) {                             /* (also the Power button: in
     }
 }
 static void k_power_off(void) { power_off(); }
-static void k_reboot(void) { klog("reboot asked: ignored (the way out is holding Power)\n"); }
+/* the chip restarts the SoC in a UIC boot mode (0: ordinary). The flash first back to 3-byte addresses: a restart does
+   not reset it, and the boot ROM could not read it (flash.c). Returns only if there was no restart */
+void soc_restart(int mode) {
+    const u8 c[2] = { 0x01, (u8)mode };
+    u8 id[3];
+    flash_done();
+    uic_cmd(c, 2, NULL, 0);
+    sched_sleep(2000);
+    flash_init(id);
+}
+static void k_reboot(void) {                       /* (no restart: off, and Power starts it again) */
+    uic_home_led(0);
+    uic_power_light(0, 0);
+    lcd_off();
+    soc_restart(0);
+    power_off();
+}
 static int k_flash_write(u32 a, const void *p, u32 n) { return flash_program(a, p, n); }
 static void k_log(const char *s) { klog("%s", s); }
 static int k_self(void) { return sched_current(); }

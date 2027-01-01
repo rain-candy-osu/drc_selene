@@ -722,6 +722,15 @@ static void wiiu_go(const char *arg) {             /* "wiiu" or "pair" */
 static void on_wiiu(lv_event_t *e) { wiiu_go(lv_event_get_user_data(e)); }
 static const char *const PAD_REGIONS[4] = { "GamePad's Own", "Japan", "America", "Europe" };
 static void on_pad_region(lv_event_t *e) { (void)e; M.cfg.pad_region = (M.cfg.pad_region + 1) & 3; menu_save(); show(); }
+static void reboot_go(void) {
+    bright_save();
+    const char *err = menu_reboot();
+    if (err) wup_alert("Can't Reboot Now", err, "OK", NULL, NULL, 0);
+}
+static void on_reboot(lv_event_t *e) {
+    (void)e;
+    wup_alert("Reboot the GamePad?", M.cfg.autoboot ? NULL : "Hold A as it restarts to come back to drc_selene. Without A, Nintendo's software starts.", "Reboot", "Cancel", reboot_go, 0);
+}
 static void settings_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Settings", "B Back    A Select");
     row(l, WUP_SYMBOL_GLOBE, "Connect to Wii U", "Experimental", on_wiiu, "wiiu");
@@ -748,6 +757,7 @@ static void settings_screen(lv_obj_t *scr) {
       fmt_size(f, sizeof f, size > used ? size - used : 0); snprintf(v, sizeof v, "%s Free", f);
       row(l, WUP_SYMBOL_DRIVE, "Storage", M.fs_ok ? v : "Not Available", on_storage, NULL); }
     row(l, LV_SYMBOL_SETTINGS, "System", "", on_open, system_screen);
+    row(l, LV_SYMBOL_REFRESH, "Reboot", NULL, on_reboot, NULL);
 }
 static const char *const region_names[3] = { "Automatic", "Europe", "United States" };   /* (M.cfg.wifi_region) */
 static void on_region(lv_event_t *e) {

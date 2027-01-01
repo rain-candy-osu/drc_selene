@@ -189,6 +189,13 @@ const char *menu_stream(const char *arg) {
     handoff();
     return 0;
 }
+const char *menu_reboot(void) {
+    const char *why = busy_now();
+    if (why) return why;
+    sound_off();
+    WUPK->reboot();
+    return 0;
+}
 const char *menu_start(const char *path) {
     const char *why = busy_now();
     if (why) return why;

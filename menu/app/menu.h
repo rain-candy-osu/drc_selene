@@ -31,6 +31,7 @@ const char *menu_stream(const char *arg);   /* (arg "wiiu": as the Wii U's GameP
                                                      /* the Streamer, when the menu's loop ends; NULL = it will */
 int menu_radio(void);                      /* the radio patched and up: 0 = ready */
 const char *menu_connect(const wifi_net *n, const char *pass);   /* NULL = connected (the list shows it: a checkmark) */
+const char *menu_reboot(void);                  /* the GamePad restarted; else why not */
 const char *menu_start(const char *wup_path);     /* start an app when the menu's loop ends; NULL = it will */
 /* ui.c, for remote.c: the screen stack, a touch screen's title bar */
 typedef void (*ui_screen_fn)(lv_obj_t *scr);
