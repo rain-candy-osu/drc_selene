@@ -97,6 +97,7 @@ static void net_start(void) {                      /* our stack takes the radio'
     wifi_mac(mac);
     net_started = !wup_net_start(mac);
 }
+static int aj_state, aj_tries;                      /* the saved network, joined from the main loop (autojoin_step) */
 const char *menu_connect(const wifi_net *n, const char *pass) {
     static uint8_t pmk[32] __attribute__((aligned(4)));
     char l[64];
@@ -119,10 +120,10 @@ const char *menu_connect(const wifi_net *n, const char *pass) {
         menu_save();
     }
     memset(pmk, 0, sizeof pmk);
+    aj_state = err && M.cfg.wifi_saved; aj_tries = 0;   /* (not joined: the saved one again) */
     return err;
 }
 /* the saved network forgotten: off it, its address given back, nothing kept of it (its name, its key) */
-static int aj_state;
 void menu_forget(void) {
     aj_state = 0;
     if (radio_ready) wifi_leave();
@@ -143,9 +144,17 @@ static int net_resume(void) {
     ip_text();
     return 1;
 }
+/* one try is not enough (a busy radio, a router slow to answer: then only "Not Connected" showed until the next start,
+   as if the network had been forgotten). Tried again until it is on: 3 times 25 s apart, then every 2 min (away from
+   home). A connection that drops is joined again the same way */
 static void autojoin_step(void) {
     if (ui_busy()) return;                             /* (not while a job has the radio: a scan, a join) */
+    unsigned wait = aj_tries < 3 ? 2500 : 12000;        /* (loops of about 10 ms) */
     switch (aj_state) {
+    case 0:                                            /* on it, or nothing to be on */
+        if (!M.cfg.wifi_saved || !net_started || wifi_associated(&aj_net)) aj_ticks = 0;
+        else if (++aj_ticks > 2500) { aj_state = 1; aj_tries = 0; }
+        return;
     case 1:
         if (menu_radio()) { aj_state = 0; return; }
         memcpy(aj_net.ssid, M.cfg.ssid, 33); aj_net.ssid_len = M.cfg.ssid_len; aj_net.secured = M.cfg.secured;
@@ -156,14 +165,11 @@ static void autojoin_step(void) {
     case 2:                                            /* associated? (checked once a second) */
         if (++aj_ticks % 100) return;
         if (wifi_associated(&aj_net)) { wup_net_dhcp(); aj_state = 3; aj_ticks = 0; wdbg("autojoin associated", 0); }
-        else if (aj_ticks > 3000) {
-            aj_state = 0; wdbg("autojoin gave up", 0);   /* (quietly: the status bar shows no Wi-Fi; away from home
-                                                                this came at every start) */
-        }
+        else if (aj_ticks >= wait) { aj_state = 1; aj_tries++; wdbg("autojoin again", aj_tries); }
         return;
     case 3:
-        if (M.ip[0]) { aj_state = 0; wdbg("autojoin has an address", 1); }
-        else if (++aj_ticks > 3000) { aj_state = 0; wdbg("autojoin no address", 0); }
+        if (M.ip[0]) { aj_state = 0; aj_ticks = 0; wdbg("autojoin has an address", 1); }
+        else if (++aj_ticks > wait) { aj_state = 1; aj_tries++; wdbg("autojoin no address", aj_tries); }
         return;
     }
 }

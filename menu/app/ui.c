@@ -465,7 +465,11 @@ static const char *net_label(void) {
 #ifdef MENU_PREVIEW                                /* (pictures from the emulator, which has no Wi-Fi) */
     return "Home";
 #endif
-    return M.ip[0] ? M.cfg.ssid : "Not Connected";
+    if (M.ip[0]) return M.cfg.ssid;
+    static char t[56];                                  /* (the saved one named: it is not forgotten) */
+    if (!M.cfg.wifi_saved) return "Not Connected";
+    snprintf(t, sizeof t, "%s: Not Connected", M.cfg.ssid);
+    return t;
 }
 
 /* ---- Wi-Fi */
