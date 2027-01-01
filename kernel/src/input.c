@@ -7,11 +7,21 @@ volatile u32 input_seq;
 
 /* The Power button (report byte 4, bit 1), held a second: the pad off, the screen first, as the stock firmware does. Only
    after it has been seen up: it may still be held from switching the pad on */
+/* no good report for 0.1 s: let go of everything, or the last one's held button repeats for ever. The charging bit
+   and the volume stay */
+static void input_release(void) {
+    input_report[2] = input_report[3] = input_report[80] = 0; input_report[4] &= 0x40;
+    for (int i = 6; i < 14; i += 2) { input_report[i] = 0; input_report[i + 1] = 8; }   /* (sticks centred) */
+    memset(input_report + 36, 0, 40);                     /* (no touch) */
+    input_seq++;
+}
 static void input_task(void *unused) {
     (void)unused;
-    int armed = 0, held = 0;
+    int armed = 0, held = 0, bad = 0;
     for (;;) {
-        if (!uic_poll()) {
+        if (uic_poll()) { if (bad < 25 && ++bad == 25) input_release(); }
+        else {
+            bad = 0;
             memcpy(input_report, uic_report, 128); input_seq++;
             audio_volume(input_report[14]);                  /* the volume slider, in every app, as the stock firmware
                                                                does (the codec is written only when it moves) */

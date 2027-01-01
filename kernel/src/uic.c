@@ -14,6 +14,7 @@ u8 uic_report[128];
    (2026-11-30). One-byte commands (07 the input report, 10 the battery) were never affected */
 int uic_cmd(const u8 *out, int nout, u8 *in, int nin) {
     spi_begin(UIC_CS);
+    delay_us(60);                                         /* (the gap too when another task had the bus just before) */
     int err = nout > 0 ? spi_send(out, 1) : 0;
     if (!err && nout > 1) { delay_us(60); err = spi_send(out + 1, (u32)nout - 1); }
     if (!err && nin > 0) err = spi_recv(in, (u32)nin);
@@ -45,7 +46,8 @@ void uic_home_led(int level) {
    kernel, so the input task sends what is lit again every second. An "off" for one colour puts out the other one too
    (seen on a pad: a steady blue only flashed with "red off" sent after it), so the offs go first. The UIC keeps the
    light through power-off, as for the HOME light. The two never light at once (the last one sent wins), so for purple
-   they swap every 4 ms (seen on a pad: a much slower swap already looked purplish, but blinked) */
+   they swap, slowly: a command every 4 ms (a solid purple) is the suspect for a pad whose chip stopped giving
+   readings until its battery was pulled (2027-01-01) */
 static u8 power_light[2];                             /* blue, red */
 static void light_send(int i) { u8 c[3] = { 0x08, (u8)(1 + i), power_light[i] }; uic_cmd(c, 3, NULL, 0); }
 void uic_light_refresh(void) {
@@ -59,7 +61,7 @@ void uic_power_light(int blue, int red) {
 void uic_light_tick(void) {                            /* every 4 ms: input.c */
     static u32 t;
     t++;
-    if (power_light[0] && power_light[1]) light_send((int)(t & 1));
+    if (power_light[0] && power_light[1]) { if (!(t % 125)) light_send((int)(t / 125 & 1)); }   /* (every 0.5 s) */
     else if (!(t % 250)) uic_light_refresh();
 }
 
