@@ -24,7 +24,7 @@ drc_selene directly, with no hook in Nintendo's program.
 - [ ] Buttons, sticks, touch, motion, rumble: written, to be confirmed on a console
 - [x] Pairing with a new console (SYNC, the four symbols): `menu/stream/pair.c`, confirmed on a console
 - [ ] Connecting at power-on, and again after a lost connection
-- [x] Microphone: sent while the console asks for it; to be confirmed on a console
+- [x] Microphone: sent while the console asks for it, confirmed on a console
 - [ ] Camera, NFC (amiibo): the drivers exist for apps, the Wii U link does not use them
 - [ ] The sensor bar when a game asks for it: the same
 - [ ] The screen's refresh in step with the console's
