@@ -15,6 +15,7 @@ def main():
     subprocess.run(['make', '-C', os.path.join(os.path.dirname(paths.WUPMENU), 'kernel')], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([sys.executable, os.path.join(paths.LIBWUP, 'tools', 'wupbuild.py'), paths.MENU], check=True, cwd=paths.WUPMENU, stdout=subprocess.DEVNULL)
     version = re.search(r'MENU_VERSION="([^"]+)"', open(os.path.join(paths.MENU, 'app.cfg')).read()).group(1)
+    assert re.search(r'^version = %s$' % re.escape(version), open(os.path.join(paths.MENU, 'app.cfg')).read(), re.M), 'app.cfg: version and MENU_VERSION differ'
     out = os.path.join(paths.local_out(), 'wup-homebrew-update.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED) as z:
         z.writestr('kernel.bin', mkflash.kernel_slot(open(mkflash.KERNEL, 'rb').read()))
