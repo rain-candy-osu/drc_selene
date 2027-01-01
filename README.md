@@ -25,7 +25,8 @@ Changed here (December 2026): the name, a new home screen, and Software Update l
 **Connect to Wii U (experimental)**
 - Settings > Connect to Wii U: drc_selene as the console's own GamePad, with your existing pairing, or a new one. Picture,
   sound, microphone, buttons, sticks, touch, motion and rumble. Hold TV for a second to go back to the start screen.
-  A GamePad from another region can be tried with Settings, Region Told to Wii U (new, not yet tried on a console).
+  Settings, Region Told to Wii U, is meant for a GamePad from another region: untested, a console of the same region
+  did not react to a wrong value.
 - Picture and sound work with a real Wii U, and the power light is purple while connected (blue and red swapped quickly). Not there yet: camera and NFC.
 - Pair with Wii U: press SYNC on the GamePad (or Settings > Pair with Wii U), press SYNC on the console and tap its four symbols. Kept apart from the pairing Nintendo's firmware made, which stays. Works with a real Wii U.
 - The GamePad starts with a choice: the Wii U, or the homebrew menu.
