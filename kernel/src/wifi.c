@@ -784,26 +784,46 @@ void wifi_leave(void) {
    WPS exchange left it): ssid[32], its length, authentication, WPA kind, cipher (3: AES), key[64], the key's length, 5
    bytes, a CRC-16 of it all. (Read off Nintendo's join in the emulator, 2026-12-30: +0x20 is the name's length, not a
    channel.) The key stays in here and is never logged. */
+static int record_ok(const u8 *r) {
+    u32 c = 0xffff;
+    for (int i = 0; i < 0x6a; i++) { c ^= r[i]; for (int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0x8408 : c >> 1; }
+    return c == (u32)(r[0x6a] | r[0x6b] << 8) && r[0x20] && r[0x20] <= 32 && r[0x23] == 3 && r[0x64] >= 8 && r[0x64] <= 64;
+}
+/* ours first (menu/stream/pair.c makes it: the same record, in flash), then Nintendo's: a pairing of ours leaves
+   Nintendo's as it was */
 static int pairing(u8 *r) {                                /* the record's 0x6a bytes: 0, or -10 */
     static u8 e[256];
+    if (!flash_read(PAIRING_AT, r, 0x6c) && record_ok(r)) return 0;
     for (u32 i = 0; i < 2; i++) { u8 q[4] = { 0x03, 0x11, (u8)(i * 0x80), 0x80 }; if (uic_cmd(q, 4, e + i * 0x80, 0x80)) return -11; }
     memcpy(r, e + 1, 0x6c);
     memset(e, 0, sizeof e);
+    return record_ok(r) ? 0 : -10;
+}
+int wifi_pairing(const u8 *ssid, u32 sn, const u8 *key, u32 kn) {
+    static u8 r[0x6c];
+    if (!ssid) return flash_pairing(NULL, 0);
+    if (!sn || sn > 32 || kn < 8 || kn > 64) return -1;
+    memset(r, 0, sizeof r);
+    memcpy(r, ssid, sn); r[0x20] = (u8)sn; r[0x22] = 0x80; r[0x23] = 3; memcpy(r + 0x24, key, kn); r[0x64] = (u8)kn;   /* (open system, WPA2-PSK, AES) */
     u32 c = 0xffff;
     for (int i = 0; i < 0x6a; i++) { c ^= r[i]; for (int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0x8408 : c >> 1; }
-    if (c != (u32)(r[0x6a] | r[0x6b] << 8) || !r[0x20] || r[0x20] > 32 || r[0x23] != 3 || r[0x64] < 8 || r[0x64] > 64) return -10;
-    return 0;
+    r[0x6a] = (u8)c; r[0x6b] = (u8)(c >> 8);
+    int e = flash_pairing(r, sizeof r);
+    static u8 b[0x6c];
+    if (!e && (flash_read(PAIRING_AT, b, sizeof b) || memcmp(b, r, sizeof b))) e = -3;
+    memset(r, 0, sizeof r); memset(b, 0, sizeof b);
+    return e;
 }
-int wifi_console(int on) {
+int wifi_console(int on) {                                 /* (2: the radio as Nintendo's, joined to nothing: to pair) */
     static u8 r[0x6c], k[68];
-    int e = on ? pairing(r) : 0;
+    int e = on == 1 ? pairing(r) : 0;
     if (e) { klog("wifi: no pairing with a Wii U (%d)\n", e); return e; }
     if (up) wifi_leave();
     wifi_state = WIFI_OFF; linked = keyed = 0; ptt_due = 0;
-    radio_stock = on; up = 0;
+    radio_stock = on != 0; up = 0;
     seq = 0; rx_next = 0; rx_lost = 0; tx_max = 4; tx_fc = 0; txq_r = txq_w = 0;     /* (as at power-on: the radio's counts start again) */
     e = wifi_up();
-    if (e || !on) { memset(r, 0, sizeof r); return e; }
+    if (e || on != 1) { memset(r, 0, sizeof r); return e; }
     u32 n = r[0x20];
     secured = 1; assoc_t = 0;
     memset(k, 0, sizeof k); k[0] = r[0x64]; k[2] = 1;      /* (as text: the radio makes the key of it) */

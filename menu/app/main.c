@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "menu.h"
+#include "wupk.h"
 #include "dbgsrv.h"
 #include "ftpd.h"
 #include "wup_hw.h"
@@ -257,6 +258,7 @@ int menu_reset(void (*tick)(void)) {
     if (r) r = fs_erase(tick) ? -1 : 0;                /* (no filesystem to walk: a new, empty one) */
     if (fs_extra_erase()) r = -1;
     r |= config_erase() ? -2 : 0;
+    if (WUPK->wifi_pairing(0, 0, 0, 0)) r = -1;        /* (ours with a Wii U; Nintendo's stays) */
     printf("[menu] reset %d\n", r);
     return r;
 }
@@ -286,7 +288,7 @@ int main(void) {
     wup_lvgl_init();
     wifi_wait = menu_wait;                             /* (bringing the radio up and scanning take seconds) */
     if (resumed && aj_state == 1 && net_resume()) aj_state = 0;   /* (before the first screen: it shows the connection) */
-    ui_start(resumed ? (int)pb->menu_sel : 0, resumed ? pb->flags : 0);
+    ui_start(resumed ? (int)pb->menu_sel : -1, resumed ? pb->flags : 0);
     if (!resumed) sound_chime();                       /* the pad has just started: the chime (not after an app) */
     if (fs_was_moved())                                /* (2.2.0 and older could keep apps in the copy of the language data the
                                                           pad uses: moved this start, libwup/src/fs.c) */

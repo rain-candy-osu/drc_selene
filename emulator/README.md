@@ -85,6 +85,9 @@ it and run it:
 `tools/mkpair.py` writes a pairing record into the emulated EEPROM; `tools/console.py`
 talks to the emulated pad over the emulator's UDP bridge (`NET_HOST`).
 
+`WIFI_PAIR=1` puts a console in pairing mode in range, and `tools/pairing_console.py 0123` is that console (the symbols:
+spade 0, heart 1, diamond 2, club 3). Nintendo's firmware (`UIC_BOOTPARAM=5`) and the menu's Pair with Wii U both pair with it.
+
 Debug aids added for this: `FLASH_LOG=1` (every flash read, `FLASH_LOG_STACK=1` adds callers),
 `UIC_LOG_ALL=1` (include input polls), `UIC_LOG_STACK=1`, `I2C_LOG=1`, `RAMFILL=0xa5` (canary-fill RAM
 to find unused memory, with `RAMDUMP=file`).

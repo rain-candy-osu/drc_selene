@@ -117,11 +117,20 @@ static void dhcp(const uint8_t *b, int n) {
     send_udp(67, 68, r, o, bcast_ip, bcast);
 }
 
+/* EAPOL frames (Wi-Fi Protected Setup: pairing) go whole to and from NET_HOST:50888 (tools/pairing_console.py) */
+static int eapol_fd = -1;
+static void eapol_out(const uint8_t *e, int n) {
+    if (eapol_fd < 0) { eapol_fd = socket(AF_INET, SOCK_DGRAM, 0); fcntl(eapol_fd, F_SETFL, O_NONBLOCK); }
+    struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(50888), .sin_addr = host_addr };
+    sendto(eapol_fd, e, n, 0, (struct sockaddr *)&to, sizeof to);
+}
+
 void net_from_pad(const uint8_t *e, int n) {
     if (!inited) net_init();
     if (n < 14) return;
     memcpy(pad_mac, e + 6, 6);
     uint16_t type = (e[12] << 8) | e[13];
+    if (type == 0x888e) { NLOG("[net] pad EAPOL, %d bytes\n", n); eapol_out(e, n); return; }
     if (type == 0x0806 && n >= 42) {                                  /* ARP */
         const uint8_t *a = e + 14;
         if (a[7] == 1 && !memcmp(a + 24, CON_IP, 4)) {                /* who-has 192.168.1.10 */
@@ -159,6 +168,7 @@ void net_poll(void) {
         if (pp) for (const char *q = pp; *q; ) { pad_sock((uint16_t)strtol(q, (char **)&q, 10)); if (*q == ',') q++; }
     }
     static uint8_t buf[2048];
+    for (int r; eapol_fd >= 0 && (r = recv(eapol_fd, buf, sizeof buf, 0)) >= 14; ) { NLOG("[net] console EAPOL, %d bytes\n", r); wifi_net_inject(buf, r); }
     for (int i = 0; i < nsocks; i++) {
         for (int k = 0; k < 64; k++) {
             struct sockaddr_in from; socklen_t fl = sizeof from;

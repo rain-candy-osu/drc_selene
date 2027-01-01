@@ -35,6 +35,7 @@ static int k_wifi_console(int on) {
     if (!r) radio_up = 1;
     return r;
 }
+static int k_wifi_pairing(const u8 *ssid, u32 sn, const u8 *key, u32 kn) { rlock(); int r = wifi_pairing(ssid, sn, key, kn); runlock(); return r; }
 void wifi_ordinary(void) { if (radio_stock) k_wifi_console(0); }   /* (app.c, when an app ends) */
 static int k_wifi_state(void) { return wifi_state; }
 static int k_wifi_tx(const void *e, u32 n) { rlock(); int r = wifi_tx(e, n); runlock(); return r; }
@@ -119,6 +120,7 @@ static const wupk_t table = {
     wifi_why,
     wifi_rx_lost,
     k_red_led,
+    k_wifi_pairing,
 };
 
 void kapi_init(void) {

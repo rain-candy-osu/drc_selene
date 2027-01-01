@@ -27,7 +27,7 @@ void menu_poll(void);                      /* the network and the services: call
 void menu_wait(int ms);                    /* draw, handle input and menu_poll for ms (not from inside an LVGL event) */
 const char *menu_country(void);            /* the Wi-Fi country for the region chosen (automatic: the GamePad's own) */
 int menu_europe(void);                     /* automatic picks Europe */
-const char *menu_stream(const char *arg);   /* (arg "wiiu": as the Wii U's GamePad) */
+const char *menu_stream(const char *arg);   /* (arg "wiiu": as the Wii U's GamePad; "pair": pairing with one) */
                                                      /* the Streamer, when the menu's loop ends; NULL = it will */
 int menu_radio(void);                      /* the radio patched and up: 0 = ready */
 const char *menu_connect(const wifi_net *n, const char *pass);   /* NULL = connected (the list shows it: a checkmark) */
@@ -59,7 +59,8 @@ const char *menu_install_received(int run);       /* a .wup from the Netloader i
 void menu_refresh_info(void);              /* firmware and storage texts */
 
 /* ui.c */
-void ui_start(int selected, unsigned flags);   /* flags: the hand-off block's (WUP_HO_UPD_*: updates found earlier) */
+void ui_start(int selected, unsigned flags);   /* selected < 0: the GamePad has just started (the choice first) */
+                                             /* flags: the hand-off block's (WUP_HO_UPD_*: updates found earlier) */
 void ui_step(void);                        /* once per loop: the buttons LVGL does not know (X, Y), deferred work, status */
 int ui_selected(void);
 unsigned ui_updates(void);                 /* WUP_HO_UPD_* for the hand-off block (kept while apps run) */

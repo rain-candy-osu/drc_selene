@@ -124,6 +124,7 @@ u32 wifi_why(void);
 u32 wifi_rx_lost(void);
 void wifi_ordinary(void);
 int wifi_console(int on);                         /* the Wii U's network (wupk.h) */
+int wifi_pairing(const u8 *ssid, u32 sn, const u8 *key, u32 kn);
 void wifi_poll(void);
 void wifi_tick(void);
 int wifi_tx(const void *eth, u32 len);
@@ -166,6 +167,8 @@ int flash_read(u32 addr, void *p, u32 n);
 int flash_may_write(u32 addr, u32 n);
 int flash_erase4k(u32 addr);
 int flash_erase64k(u32 addr);
+#define PAIRING_AT 0x000ff000u
+int flash_pairing(const void *p, u32 n);
 int flash_program(u32 addr, const void *p, u32 n);
 extern int flash_app;                            /* an app runs: it writes to the storage only (app.c) */
 void flash_app_begin(void);

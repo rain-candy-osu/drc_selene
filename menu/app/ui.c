@@ -710,15 +710,15 @@ static void on_dev(lv_event_t *e) {
 
 static void fmt_size(char *t, int cap, uint32_t kb);
 static void on_storage(lv_event_t *e);
-static void on_wiiu(lv_event_t *e) {
-    (void)e;
+static void on_wiiu(lv_event_t *e) {               /* (its user data: "wiiu" or "pair") */
     job_wait();                                    /* (the look for updates may still have the network) */
-    const char *err = menu_stream("wiiu");
+    const char *err = menu_stream(lv_event_get_user_data(e));
     if (err) wup_alert("Can't Connect Now", err, "OK", NULL, NULL, 0);
 }
 static void settings_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Settings", "B Back    A Select");
-    row(l, WUP_SYMBOL_GLOBE, "Connect to Wii U", "Experimental", on_wiiu, NULL);
+    row(l, WUP_SYMBOL_GLOBE, "Connect to Wii U", "Experimental", on_wiiu, "wiiu");
+    row(l, LV_SYMBOL_LOOP, "Pair with Wii U", NULL, on_wiiu, "pair");
     row(l, LV_SYMBOL_WIFI, "Network", net_label(), on_open, network_screen);
     row(l, LV_SYMBOL_EYE_OPEN, "Appearance", M.cfg.light ? "Light" : "Dark", on_theme, NULL);
     sw_row_icon(l, LV_SYMBOL_VOLUME_MAX, "Sound Effects", !M.cfg.sound_off, on_sounds);
@@ -1343,14 +1343,17 @@ static void status_text(void) {
     char c[16]; clock_text(c, sizeof c, 0);
     if (clk && strcmp(lv_label_get_text(clk), c)) { lv_label_set_text(clk, c); if (c[0]) lv_obj_remove_flag(clk, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(clk, LV_OBJ_FLAG_HIDDEN); }
 }
+static void on_menu(lv_event_t *e) { (void)e; defer(pop); }
+static void start_screen(lv_obj_t *scr) { start_view(page(scr, "drc_selene", "A Select"), M.cfg.light, on_wiiu, on_menu); }
 void ui_start(int selected, unsigned flags) {
     updates = flags & (WUP_HO_UPD_CHECKED | WUP_HO_UPD_MENU | WUP_HO_UPD_APPS);
     home_led();                                    /* (the kernel turned it off while the app ran) */
-    home_sel = selected < apps_count ? selected : 0;
+    home_sel = selected > 0 && selected < apps_count ? selected : 0;
     focus_at[0] = home_sel;
     apply_theme();
     stack[0] = home_screen; depth = 0;
     if (apps_to_move()) { moving = 1; bg(move_work, move_done); }
+    else if (selected < 0) { stack[1] = start_screen; focus_at[1] = 0; depth = 1; }
     if (flags & WUP_HO_STREAMER) { stack[1] = streamer_screen; focus_at[1] = 0; depth = 1; }   /* (it ended: ready for the next) */
     sound_init(); lv_group_set_focus_cb(lv_group_get_default(), on_group_focus);
     lv_indev_add_event_cb(wup_lvgl_touch(), on_touch, LV_EVENT_PRESSED, NULL);

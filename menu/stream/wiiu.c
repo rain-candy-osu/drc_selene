@@ -1,7 +1,7 @@
 /* The GamePad as the Wii U's own GamePad: the console's picture and sound here, the controls there. Part of the
  * Streamer (main.c runs it when its argument is "wiiu": Settings > Connect to Wii U).
  *
- * The kernel joins the console's network with the pairing Nintendo's firmware made (WUPK->wifi_console); the pad asks
+ * The kernel joins the console's network with our pairing (pair.c) or the one Nintendo's firmware made (WUPK->wifi_console); the pad asks
  * for an address, then talks UDP with 192.168.1.10. A console port is the pad's less 100:
  *   50120 picture in   50121 sound in   50122 controls out   50123 commands   50110 messages ("send a keyframe")
  *
@@ -22,6 +22,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 #define CLOCK (*(volatile u32 *)0xf0000408u)                  /* ~1 MHz (main.c) */
 #endif
 u32 clock_ms(void);                                       /* (main.c) */
+int pair_main(void);                                      /* (pair.c) */
 extern void (*wup__net_log)(const char *s);
 
 enum { S_VID, S_AUD, S_HID, S_CMD, S_MSG, NSOCK };
@@ -266,7 +267,12 @@ int wiiu_main(void) {
     if (!(wait_d = malloc(WIN * PKT))) return 1;
     say("Connecting to the Wii U", "Press B to cancel");
     int e = WUPK->wifi_console(1);                        /* (the radio starts again as Nintendo's: ~2 s) */
-    if (e == -10) { stop_with("Not Paired", "Pair this GamePad with your Wii U in Nintendo's firmware first. B: back"); return 0; }
+    if (e == -10) {
+        say("Not Paired", "This GamePad doesn't know a Wii U yet. A: pair it now. B: back");
+        while (wup_buttons()) wup_sleep(16);
+        while (!cancelled()) { if (wup_buttons() & WUP_A) return pair_main(); wup_sleep(16); }
+        return 0;
+    }
     if (e) { stop_with("Couldn't Start Wi-Fi", "Turn the GamePad off and on, then try again. B: back"); return 0; }
     for (int i = 0; i < 6; i++) uic(0x03, (u8)(0x11 + i / 2), (u8)(i % 2 * 0x80), 0x80, 4, eeprom + i * 0x80);
     uic(0x0b, 0, 0, 4, 1, uic_ver);
@@ -280,7 +286,17 @@ int wiiu_main(void) {
             wup__net_log = 0;                             /* (no log lines onto the console's network) */
             wup_net_dhcp(); net = 1; t0 = clock_ms();
         }
-        if (s == 4) { stop_with("The Wii U Refused the Connection", "Pair this GamePad again in Nintendo's firmware. B: back"); return 0; }
+        if (s == 4) {
+            say("The Wii U Refused the Connection", "A: pair again. Y: use the pairing made in Nintendo's firmware. B: back");
+            while (wup_buttons()) wup_sleep(16);
+            while (!cancelled()) {
+                unsigned p = wup_buttons();
+                if (p & WUP_A) return pair_main();
+                if (p & WUP_Y) { WUPK->wifi_pairing(0, 0, 0, 0); return wiiu_main(); }
+                wup_sleep(16);
+            }
+            return 0;
+        }
         if (s == 3 || clock_ms() - t0 > 25000) {
             char m[80]; snprintf(m, sizeof m, "Turn the Wii U on and keep it close by (%x). B: back", (unsigned)WUPK->wifi_why());
             stop_with(net ? "The Wii U Didn't Answer" : "Wii U Not Found", net ? "It gave the GamePad no address. B: back" : m);

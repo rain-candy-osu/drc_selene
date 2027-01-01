@@ -104,6 +104,13 @@ int flash_erase64k(u32 addr) {                         /* (a 64 KB block: about 
     if (spi_xfer(CS, b, 5, NULL, 0, NULL, 0)) return -1;
     return wait_ready(5000000);
 }
+/* our pairing with a Wii U (wifi.c), in the gap's last sector: written for an app, which may not write there itself. NULL: none */
+int flash_pairing(const void *p, u32 n) {
+    u8 was[4];
+    if (!p && !flash_read(PAIRING_AT, was, 4) && was[0] == 0xff && was[1] == 0xff && was[2] == 0xff && was[3] == 0xff) return 0;
+    int e = erase_raw(PAIRING_AT);
+    return e || !p ? e : program_raw(PAIRING_AT, p, n);
+}
 int flash_program(u32 addr, const void *p, u32 n) {
     if (!flash_may_write(addr, n)) return -9;
     return program_raw(addr, p, n);

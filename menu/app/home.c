@@ -1,4 +1,5 @@
 #include "home.h"
+#include "wup_lvgl.h"                              /* (WUP_SYMBOL_GLOBE) */
 
 #define PINK 0xe8538f
 #define PINK_DARK 0x7a2a4e
@@ -56,11 +57,8 @@ static void on_key(lv_event_t *e) {                 /* (up and down move by them
 }
 static void on_card(lv_event_t *e) { fill((int)(intptr_t)lv_event_get_user_data(e)); }
 
-static void card(lv_obj_t *strip, int i, const char *text, const void *icon, const char *symbol, int light,
-                 lv_event_cb_t open, lv_event_cb_t focus) {
-    lv_obj_t *c = lv_button_create(strip);
-    lv_obj_remove_style_all(c);
-    lv_obj_set_size(c, CARD_W, CARD_H); lv_obj_set_style_radius(c, 10, 0);
+static void look(lv_obj_t *c, int light) {          /* a card's colours, and how it shows that it is selected */
+    lv_obj_set_style_radius(c, 10, 0);
     lv_obj_set_style_bg_color(c, lv_color_hex(light ? 0xffffff : 0x25272b), 0); lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(c, lv_color_hex(light ? 0x202124 : 0xf2f2f2), 0);
     static const lv_style_selector_t on[] = { LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY };
@@ -69,6 +67,12 @@ static void card(lv_obj_t *strip, int i, const char *text, const void *icon, con
         lv_obj_set_style_outline_opa(c, LV_OPA_COVER, on[k]); lv_obj_set_style_translate_y(c, -6, on[k]);
     }
     lv_obj_set_style_opa(c, LV_OPA_70, LV_STATE_PRESSED);
+}
+static void card(lv_obj_t *strip, int i, const char *text, const void *icon, const char *symbol, int light,
+                 lv_event_cb_t open, lv_event_cb_t focus) {
+    lv_obj_t *c = lv_button_create(strip);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_size(c, CARD_W, CARD_H); look(c, light);
     lv_obj_t *slot = box(c); lv_obj_set_size(slot, 80, 80); lv_obj_align(slot, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_remove_flag(slot, LV_OBJ_FLAG_CLICKABLE);
     picture(slot, icon, symbol, 1);
@@ -118,5 +122,27 @@ void home_view(lv_obj_t *body, const home_item_t *items, int n, int sel, int lig
     for (int i = 0; i < count; i++) card(strip, i, list[i].name, list[i].icon, LV_SYMBOL_FILE, light, open, focus);
     if (!count) card(strip, -1, "App Store", NULL, LV_SYMBOL_PLUS, light, open, focus);
     fill(sel >= 0 && sel < count ? sel : 0);
+    lv_obj_update_layout(body);
+}
+
+void start_view(lv_obj_t *body, int light, lv_event_cb_t wiiu, lv_event_cb_t menu) {
+    static const struct { const char *symbol, *name, *about; } it[2] = {
+        { WUP_SYMBOL_GLOBE, "Connect to Wii U", "Use this as your Wii U's GamePad" }, { LV_SYMBOL_HOME, "Homebrew Menu", "Apps, App Store and settings" } };
+    lv_obj_set_style_pad_all(body, 0, 0); lv_obj_set_style_pad_column(body, 32, 0);
+    lv_obj_remove_flag(body, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(body, lv_color_hex(light ? PINK : PINK_DARK), 0); lv_obj_set_style_bg_opa(body, LV_OPA_COVER, 0);
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW); lv_obj_set_flex_align(body, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *c = lv_button_create(body);
+        lv_obj_remove_style_all(c); lv_obj_set_size(c, 340, 230); look(c, light);
+        lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN); lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(c, 14, 0);
+        lv_obj_t *t = lv_label_create(c); lv_label_set_text(t, it[i].symbol); lv_obj_set_style_text_font(t, &inter_32, 0); lv_obj_set_style_text_color(t, lv_color_hex(PINK), 0);
+        t = lv_label_create(c); lv_label_set_text(t, it[i].name); lv_obj_set_style_text_font(t, &inter_32, 0);
+        t = lv_label_create(c); lv_label_set_text(t, it[i].about); lv_obj_set_style_text_font(t, &inter_16, 0); lv_obj_set_style_text_opa(t, LV_OPA_60, 0);
+        lv_obj_add_event_cb(c, i ? menu : wiiu, LV_EVENT_CLICKED, "wiiu");
+        lv_obj_add_event_cb(c, on_key, LV_EVENT_KEY, NULL);
+        lv_group_add_obj(lv_group_get_default(), c);
+    }
     lv_obj_update_layout(body);
 }

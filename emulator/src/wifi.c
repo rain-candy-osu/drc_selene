@@ -187,7 +187,7 @@ void wifi_net_inject(const uint8_t *eth, int len) {
     dongle_send(2, f, len + 4);
 }
 static int join_pending;   /* ticks until we report a successful association */
-static bool linked;
+static bool linked, pairing;   /* pairing: on the pairing network, which is open (no keys) */
 
 /* The console's time base (802.11 TSF, microseconds). We use host wall-clock time so a console
    program on the same machine can stamp its video with the same clock (run with --realtime). */
@@ -215,6 +215,24 @@ static uint8_t scan_ch[64];
 static int net_channel(int i, int n) {             /* (WIFI_DENSE: all on one channel, a crowded building's) */
     return getenv("WIFI_DENSE") || i == n - 1 ? 149 : ch5[(i * 7) % (int)sizeof ch5];
 }
+/* WIFI_PAIR=1: a console waiting for a GamePad's symbols (tools/pairing_console.py is its other half): its name, and
+   Wi-Fi Protected Setup's element under Nintendo's OUI, as Vanilla's hostapd (conf/wiiu_ap_pairing.conf) has them */
+static const char pair_ssid[] = "WiiU02000000001002000000001_STA1";
+static uint32_t pair_result(uint8_t *b) {
+    static const uint8_t wps[] = { 221, 41, 0xa4, 0xc0, 0xe1, 0xf4, 0x10, 0x4a, 0, 1, 0x10, 0x10, 0x44, 0, 1, 2, 0x10, 0x41, 0, 1, 1,
+                                   0x10, 0x12, 0, 2, 0, 0, 0x10, 0x53, 0, 2, 0, 4, 0x10, 0x3b, 0, 1, 3, 0x10, 0x3c, 0, 1, 2,
+                                   221, 8, 0x00, 0x90, 0x4c, 7, 0, 1, 2, 3 };   /* (Broadcom's provisioning element: Nintendo's firmware wants one (LVC 0x7f420) and keeps its last 3 bytes) */
+    uint32_t ver = 108, io = 124, il = 34 + 10 + sizeof wps, L = (io + il + 3) & ~3u;
+    memset(b, 0, L); memcpy(b, &ver, 4); memcpy(b + 4, &L, 4);
+    memcpy(b + 8, wifi_bssid, 6); b[14] = 100; b[16] = 0x11;
+    b[18] = 32; memcpy(b + 19, pair_ssid, 32);
+    b[72] = b[88] = 36; b[73] = 0x1b; int16_t rssi = -30; memcpy(b + 78, &rssi, 2);
+    memcpy(b + 116, &io, 2); memcpy(b + 120, &il, 4);
+    uint8_t *e = b + io; e[0] = 0; e[1] = 32; memcpy(e + 2, pair_ssid, 32); e += 34;
+    static const uint8_t rates[10] = { 1, 8, 0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c }; memcpy(e, rates, 10); e += 10;
+    memcpy(e, wps, sizeof wps);
+    return L;
+}
 static int scan_results(uint8_t *od, uint32_t dlen) {     /* -> status */
     if (scan_nets < 0) scan_nets = getenv("WIFI_NETS") ? atoi(getenv("WIFI_NETS")) : 0;
     uint32_t o = 12, count = 0;
@@ -225,7 +243,7 @@ static int scan_results(uint8_t *od, uint32_t dlen) {     /* -> status */
         uint32_t L = 128 + SCAN_IE;
         if (o + L > dlen) return -14;
         uint8_t *b = od + o; memset(b, 0, L);
-        uint32_t ver = 109; memcpy(b, &ver, 4); memcpy(b + 4, &L, 4);
+        uint32_t ver = 108; memcpy(b, &ver, 4); memcpy(b + 4, &L, 4);
         b[8] = 0x02; b[9] = 0x11; b[13] = (uint8_t)i;
         b[16] = 0x11;                                     /* ESS, privacy */
         char ss[33]; snprintf(ss, sizeof ss, i == scan_nets - 1 ? "Home" : "Neighbour %02d", i);
@@ -234,7 +252,8 @@ static int scan_results(uint8_t *od, uint32_t dlen) {     /* -> status */
         int16_t rssi = (int16_t)(i == scan_nets - 1 ? (getenv("WIFI_HOME_STRONG") ? -30 : -85) : -40 - i); memcpy(b + 78, &rssi, 2);
         o += L; count++;
     }
-    uint32_t ver = 109; memcpy(od, &o, 4); memcpy(od + 4, &ver, 4); memcpy(od + 8, &count, 4);
+    if (getenv("WIFI_PAIR")) { if (o + 256 > dlen) return -14; o += pair_result(od + o); count++; }
+    uint32_t ver = 108; memcpy(od, &o, 4); memcpy(od + 4, &ver, 4); memcpy(od + 8, &count, 4);
     return 0;
 }
 
@@ -257,11 +276,13 @@ static void dongle_ioctl(const uint8_t *p, int len) {
         int n = 0; while (n < 63 && n < avail && data[n]) { name[n] = data[n]; n++; } name[n] = 0;
     }
     WLOG("[wifi] ioctl %s cmd %u len %u %s\n", set ? "SET" : "GET", cmd, dlen, name);
+    if (set && getenv("WIFI_DATA") && dlen <= 2048) { fprintf(stderr, "[wifi]   data"); for (int i = 0; i < avail && i < 160; i++) fprintf(stderr, " %02x", data[i]); fprintf(stderr, "\n"); }
     if (!set) {
         memset(od, 0, dlen);
         switch (cmd) {
         case 0: { uint32_t m = 0x14e46c77; memcpy(od, &m, 4); break; }      /* WLC_GET_MAGIC */
         case 1: { uint32_t v = 1; memcpy(od, &v, 4); break; }               /* WLC_GET_VERSION */
+        case 23: if (linked && dlen >= 6) memcpy(od, wifi_bssid, 6); break;  /* WLC_GET_BSSID */
         case 51: { int st = scan_results(od, dlen); if (st) { memcpy(out + 12, &st, 4); dongle_send(0, out, 16 + dlen); return; } break; }
         case 217: {                                       /* WLC_GET_VALID_CHANNELS: {count, channels} */
             uint32_t n = sizeof ch5; if (dlen < 4 + 4 * n) break;
@@ -270,6 +291,7 @@ static void dongle_ioctl(const uint8_t *p, int len) {
         }
         case 262:
             if (!strcmp(name, "cur_etheraddr")) memcpy(od, mac, 6);
+            else if (!strcmp(name, "iscanresults") && dlen > 16) { scan_nch = 0; scan_results(od + 4, dlen - 4); }   /* {status 0: all, the results} (Nintendo's pairing) */
             else if (!strcmp(name, "ver")) strcpy((char *)od, "wl0: emulated 4.219.233.0");
             break;
         }
@@ -280,12 +302,14 @@ static void dongle_ioctl(const uint8_t *p, int len) {
         for (uint32_t k = 0; k < cn && k < sizeof scan_ch && 68 + 2 * (int)k + 1 < avail; k++) scan_ch[scan_nch++] = data[68 + 2 * k];
         scan_pending = 20000;
     }
+    if (set && cmd == 52) linked = false;             /* WLC_DISASSOC */
     if (set && cmd == 26 && avail >= 36) {         /* WLC_SET_SSID: join. SSID "WiiU" + console MAC in hex */
         uint32_t sl; memcpy(&sl, data, 4);
         char ssid[33] = ""; if (sl > 32) sl = 32; memcpy(ssid, data + 4, sl); ssid[sl] = 0;
         WLOG("[wifi] join '%s'\n", ssid);
         if (sl == 16 && !strncmp(ssid, "WiiU", 4))
             for (int i = 0; i < 6; i++) { unsigned v; sscanf(ssid + 4 + i * 2, "%2x", &v); wifi_bssid[i] = v; }
+        pairing = !strcmp(ssid, pair_ssid);
         join_pending = 2000;
     }
     memset(out + 8, 0, 0); /* flags preserved (contains request id) */
@@ -333,7 +357,7 @@ static void dongle_tick(void) {
         dongle_event(16, 0, 0, 1);         /* WLC_E_LINK, flags: link up */
         dongle_event(0, 0, 0, 0);          /* WLC_E_SET_SSID, success */
         dongle_event(1, 0, 0, 0);          /* WLC_E_JOIN */
-        dongle_event(46, 6, 0, 0);         /* WLC_E_PSK_SUP, WLC_SUP_KEYED */
+        if (!pairing) dongle_event(46, 6, 0, 0);         /* WLC_E_PSK_SUP, WLC_SUP_KEYED */
         linked = true;
     }
     static int np; if (++np >= 256) { np = 0; net_poll(); }

@@ -12,8 +12,10 @@ STUB = r'''
 #define RGB(r,g,b) 0
 #define WUP_B 1
 #define WUP_TV 2
+#define WUP_A 4
+#define WUP_Y 8
 enum { font_title, font_label };
-typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); const volatile uint32_t *ms; void (*red_led)(int); } wupk_t;
+typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); const volatile uint32_t *ms; void (*red_led)(int); int (*wifi_pairing)(const uint8_t *, uint32_t, const uint8_t *, uint32_t); } wupk_t;
 extern const wupk_t *WUPK;
 #define N(t, f, a) static inline t f a { return (t)0; }
 N(int, wup_audio_queued, (void)) N(int, wup_audio_open, (void)) N(int, wup_audio_queue, (const int16_t *s, int n)) N(int, wup_rumble, (int on))
@@ -36,7 +38,7 @@ static long keep(int fd, const void *d, size_t n, int fl, const void *to, unsign
 #include "%s"
 static int uic_stub(const u8 *q, int nq, u8 *in, int n) { (void)nq; memset(in, 0, (size_t)n); if (q[0] == 0x0b) { in[0] = 0x28; in[3] = 0x58; } return 0; }
 static const wupk_t k = { uic_stub, 0, 0, 0 };
-const wupk_t *WUPK = &k; void (*wup__net_log)(const char *); u32 clock_ms(void) { return 0; }
+const wupk_t *WUPK = &k; void (*wup__net_log)(const char *); u32 clock_ms(void) { return 0; } int pair_main(void) { return 0; }
 static int got[64], ngot, need;
 int wup_video_open(void) { return 0; }
 int wup_video_need_key(void) { return need; }
