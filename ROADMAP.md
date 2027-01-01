@@ -5,7 +5,9 @@ drc_selene directly, with no hook in Nintendo's program.
 
 ## Before it can start alone
 
-- [ ] The kernel as the bank's `LVC_` section, started by stage 2 (the emulator first)
+- [x] The kernel as the bank's `LVC_` section, started by stage 2: in the emulator (`menu/tools/mkflash.py --direct`),
+      also with the rest of Nintendo's program wiped. Not on a pad
+- [ ] A check of the kernel before it starts: the early hook did one (CRC), stage 2 does none
 - [ ] Keep what we read from Nintendo's bank: the `WIFI` section (the radio's firmware) and, **inside `LVC_`**, the
       radio's board settings (`nvramver=`, `kernel/src/radio.c`) and the NFC patch (0xb47bf, `kernel/src/nfc.c`)
 - [ ] A way back: Nintendo's firmware kept in the other bank, and a switch to it
@@ -34,6 +36,11 @@ drc_selene directly, with no hook in Nintendo's program.
 - [ ] Turning the Wii U on from the GamePad
 - [ ] Dimming and turning off when left alone
 - [ ] Quick Start Menu, and notifications while the pad is off
+
+## Finding out how Nintendo's does it
+
+Run the stock firmware in the emulator and log what it does (the power chip, flash, the radio), then write our own from
+those notes; none of its code goes in here. First: pairing, low battery, the special starts, turning the Wii U on.
 
 ## Not planned
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """wup-homebrew in the GamePad's flash: what an install writes, and a copy of a stock flash image with it (the emulator).
 
-    python3 tools/mkflash.py STOCK.bin OUT.bin [--kernel KERNEL.bin] [--menu MENU.wup] [/apps/x/x.wup=local.wup ...]
+    python3 tools/mkflash.py STOCK.bin OUT.bin [--kernel KERNEL.bin] [--menu MENU.wup] [--direct] [/apps/x/x.wup=local.wup ...]
 
   Product1 LVC_ + 0x40       the start-up's first instruction (mov r0, #0xdf) -> b early_entry
   Product1 LVC_ + 0x50408    the early hook, near part (boot/early.c), over 764 bytes of unused NFC debug strings
@@ -17,13 +17,17 @@ kernel and menu in flash, it starts the kernel; otherwise stock starts untouched
 those three places only; the rest of ours is in the gap 0x10000-0xFFFFF, which stock does not use. Only firmware 7677
 (NR4_12_20140805_release, Nintendo's last). A pad that had v1 (the hook at LVC_ + 0x63a0e) gets Nintendo's instruction
 back there. A real pad gets this through tools/flash/gamepad_flash.py install-cfw (UART) or tools/install.py (over
-Wi-Fi, from a pad running the menu)."""
+Wi-Fi, from a pad running the menu).
+
+--direct (the emulator only, ../../ROADMAP.md): no hook. Nintendo's stage 2 starts the kernel itself, as Product2's LVC_;
+Product1 stays stock, and the selector byte (0xF000) picks between them."""
 import os, struct, subprocess, sys, time, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import paths
 
 LVC_SIZE = 0xbc29c                                            # firmware 7677's LVC_ section
-BANK1, SELECTOR = 0x100000, 0xf000
+BANK1, BANK2, SELECTOR = 0x100000, 0x500000, 0xf000
+KERNEL_RAM, NFC_PATCH = 0x10000, 0xb47bf                     # (kernel/src/link.ld; nfc.c, in LVC_)
 EARLY_SITE, EARLY_INSN = 0x40, bytes.fromhex('df00a0e3')      # (LVC offsets)
 EARLY_ADDR, EARLY_MAX = 0x50408, 0x50704 - 0x50408
 EARLY2_ADDR, EARLY2_MAX = 0x50c9c, 0x50f4c - 0x50c9c
@@ -109,6 +113,22 @@ def patches(read, kernel=None, menu=None):
             (lvc + EARLY_SITE, arm_b(EARLY_SITE, EARLY_ADDR))]
 
 
+def direct(read, kernel=None, menu=None):
+    """as patches(), for stage 2 starting the kernel itself: it copies Product2's LVC_ to RAM 0 and jumps there, so a
+    branch at 0 and the kernel at the address it is linked for. The rest of LVC_ stays: the kernel reads the radio's
+    settings (radio.c) and the NFC patch (nfc.c) from it. The selector last: until then the pad boots as before."""
+    indx = read(BANK2, 0x70)
+    off, size, name, _ = struct.unpack_from('<II4sI', indx, 32)
+    if indx[8:12] != b'INDX' or name != b'LVC_' or size != LVC_SIZE: sys.exit('Product2 does not hold firmware 7677')
+    lvc = BANK2 + off
+    k = kernel if kernel is not None else open(KERNEL, 'rb').read()
+    mslot = menu_slot(menu if menu is not None else open(MENU, 'rb').read())
+    keep = read(lvc, size).rfind(b'nvramver=')               # (the last: a kernel already there has the word too)
+    if not 0 < KERNEL_RAM + len(k) <= min(keep, NFC_PATCH): sys.exit('the kernel would cover what it reads from LVC_')
+    return [(KMENU_HDR, b'\xff' * 16), (KMENU_HDR + 0x1000, mslot[0x1000:]), (KMENU_HDR, mslot[:0x1000]),
+            (lvc + KERNEL_RAM, k), (lvc, arm_b(0, KERNEL_RAM)), (SELECTOR, b'\x01')]
+
+
 def add_files(f, files):
     import deps; deps.fetch('littlefs')
     tool = os.path.join(paths.local_out('host'), 'fsimage')
@@ -121,11 +141,11 @@ def add_files(f, files):
     return f
 
 
-def build_image(stock, files=(), kernel=None, menu=None):
+def build_image(stock, files=(), kernel=None, menu=None, install=patches):
     """stock flash bytes -> the same with wup-homebrew installed. files: [(pad path, local path)] into the filesystem"""
     f = bytearray(stock)
     if f[SELECTOR] == 1: sys.exit('this dump boots Product2: expected a stock pad (Product1)')
-    for a, d in patches(lambda x, n: bytes(f[x:x + n]), kernel, menu): f[a:a + len(d)] = d
+    for a, d in install(lambda x, n: bytes(f[x:x + n]), kernel, menu): f[a:a + len(d)] = d
     return bytes(add_files(f, files) if files else f)
 
 
@@ -136,9 +156,11 @@ def main():
         if k not in a: return None
         i = a.index(k); v = open(a[i + 1], 'rb').read(); del a[i:i + 2]; return v
     kernel, menu = opt('--kernel'), opt('--menu')
+    install = direct if '--direct' in a else patches
+    a = [x for x in a if x != '--direct']
     files = [tuple(x.split('=', 1)) for x in a[2:]]
     stock = open(a[0], 'rb').read()
-    f = build_image(stock, files, kernel, menu)
+    f = build_image(stock, files, kernel, menu, install)
     open(a[1], 'wb').write(f)
     changed = [s for s in range(0, len(f), 0x1000) if f[s:s + 0x1000] != stock[s:s + 0x1000]]
     print('%s: %d sectors changed%s' % (a[1], len(changed), ', %d files' % len(files) if files else ''))
