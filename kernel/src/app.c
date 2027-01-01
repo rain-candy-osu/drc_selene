@@ -124,14 +124,15 @@ static int run_staged(volatile wup_handoff_t *pb) {
 /* the starts that are not for the menu (the UIC's boot mode; what Nintendo's firmware does in each: ROADMAP.md). Any
    button held: the menu anyway, so no mode can shut it out */
 static void start_mode(void) {
-    static const u8 ask = 0x05;
+    static const u8 ask = 0x05, again[2] = { 0x01, 0x06 };
     u8 mode = 0;
     if (input_report[2] | input_report[3] || uic_cmd(&ask, 1, &mode, 1)) return;
     if (mode == 2 || mode == 14) power_off();             /* (screen off, for a console: nothing for it here yet) */
     if (mode == 6 && from_hook) {                         /* a console's update: Nintendo's firmware has to take it */
         klog("start: mode 6: to Nintendo's firmware\n");
         start_begun();                                    /* (the second in a row: the hook leaves Autoboot alone) */
-        soc_restart(6);                                   /* (in this mode; still here: the menu) */
+        uic_cmd(again, 2, NULL, 0);                       /* (restart in this mode) */
+        sched_sleep(2000);                                /* (still here: it did not; the menu) */
     }
 }
 

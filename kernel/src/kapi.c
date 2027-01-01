@@ -59,19 +59,7 @@ void power_off(void) {                             /* (also the Power button: in
     }
 }
 static void k_power_off(void) { power_off(); }
-/* the chip restarts the SoC in a UIC boot mode (1: plain restart). The flash first back to 3-byte addresses: a restart does
-   not reset it, and the boot ROM could not read it (flash.c). Returns only if there was no restart */
-void soc_restart(int mode) {
-    const u8 c[2] = { 0x01, (u8)mode };
-    u8 id[3];
-    flash_done();
-    uic_cmd(c, 2, NULL, 0);
-    sched_sleep(2000);
-    flash_init(id);
-}
-/* nothing before it but the flash: with the lights and the screen put out first, the pad went off instead (seen on a
-   pad). No restart: back to the menu, never a power-off */
-static void k_reboot(void) { soc_restart(1); }    /* (1 restarts, on the pad; 0 it ignores) */
+static void k_reboot(void) { klog("reboot asked: ignored (the way out is holding Power)\n"); }
 static int k_flash_write(u32 a, const void *p, u32 n) { return flash_program(a, p, n); }
 static void k_log(const char *s) { klog("%s", s); }
 static int k_self(void) { return sched_current(); }

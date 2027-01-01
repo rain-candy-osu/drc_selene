@@ -125,7 +125,7 @@ __attribute__((noinline)) static int ordinary(void) {
     static const u8 mode = 0x05;
     pause();
     int e = xfer(UIC_CS, &mode, 1, BUF, 1);
-    return !(e | *(const volatile u8 *)BUF >> 1);   /* (0, or 1: Settings > Reboot) */
+    return !(e | *(const volatile u8 *)BUF >> 1);   /* (0, or 1: a restart asked for with 01 01) */
 }
 
 int early_main(void) {

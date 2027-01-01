@@ -196,7 +196,6 @@ void lcd_init(int pwm, int panel_setup);   /* panel_setup 0: the panel is up alr
 void lcd_wait_vblank(void);
 void lcd_off(void);
 void power_off(void);
-void soc_restart(int mode);                       /* kapi.c: returns only if it did not restart */
 void lcd_backlight(int pwm);                    /* the panel's PWM, 0..255 */
 void lcd_show(u32 addr);
 extern volatile u32 vblanks, vblank_us;

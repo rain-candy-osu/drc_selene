@@ -189,11 +189,11 @@ const char *menu_stream(const char *arg) {
     handoff();
     return 0;
 }
-const char *menu_reboot(void) {
+const char *menu_power_off(void) {
     const char *why = busy_now();
     if (why) return why;
     sound_off();
-    WUPK->reboot();
+    WUPK->power_off();
     return 0;
 }
 const char *menu_start(const char *path) {
