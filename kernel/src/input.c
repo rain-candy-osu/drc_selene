@@ -18,19 +18,27 @@ static void input_release(void) {
 /* the chip's reply, taken. Seen on a pad: valid replies that count up, but sticks, buttons, charging and sensors all
    zero (until its battery was out). Zero on a stick reads as pushed all the way, and no real stick is there on all four
    axes: everything is let go then */
-static void input_take(void) {
+static int input_take(void) {                            /* 1: nothing in it */
     memcpy(input_report, uic_report, 128); input_seq++;
-    for (int i = 6; i < 14; i++) if (input_report[i]) return;
+    for (int i = 6; i < 14; i++) if (input_report[i]) return 0;
     input_release();
+    return 1;
+}
+/* mode 11: the chip wants the pad off (Nintendo's firmware answers with 01 04 at once). Only with its readings blank
+   for 0.5 s too, as a stuck pad had them: a pad that works is never turned off for it. after: blank replies in a row */
+static int input_off_wanted(int after) {
+    static const u8 ask = 0x05; u8 mode = 0;
+    return after && !(after % 125) && !uic_cmd(&ask, 1, &mode, 1) && mode == 11;
 }
 static void input_task(void *unused) {
     (void)unused;
-    int armed = 0, held = 0, bad = 0;
+    int armed = 0, held = 0, bad = 0, blank = 0;
     for (;;) {
         if (uic_poll()) { if (bad < 25 && ++bad == 25) input_release(); }
         else {
             bad = 0;
-            input_take();
+            blank = input_take() ? blank + 1 : 0;
+            if (input_off_wanted(blank)) power_off();
             audio_volume(input_report[14]);                  /* the volume slider, in every app, as the stock firmware
                                                                does (the codec is written only when it moves) */
             int down = (input_report[4] & 0x02) != 0;

@@ -107,6 +107,7 @@ static void build_report(uint8_t *r) {
     static int pb = -2, pm; static double ps, pe;
     if (pb == -2) { const char *e = getenv("HID_POKE"); pb = -1; if (e) sscanf(e, "%x:%x@%lf-%lf", &pb, &pm, &ps, &pe); }
     if (pb >= 0) { extern uint64_t emu_total_cycles; double ms = emu_total_cycles / 108000.0; if (ms >= ps && ms < pe) r[pb] |= pm; }
+    if (uic_boot_param == 11) memset(r + 2, 0, 125);   /* (off wanted: a real pad's readings were blank in this mode) */
     r[127] = r[0] ^ 0xff;
 }
 

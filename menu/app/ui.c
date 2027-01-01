@@ -805,6 +805,14 @@ static void zone_screen(lv_obj_t *scr) {
     for (int i = 0; i < clock_nzones; i++) row(l, i == clock_zone() ? LV_SYMBOL_OK : LV_SYMBOL_DUMMY, clock_zones[i].name, NULL, on_zone, (void *)(intptr_t)i);   /* (DUMMY: an empty column, so the names line up) */
     focus_at[depth] = clock_zone() < 0 ? 0 : clock_zone();
 }
+/* why the pad started: the UIC's boot mode. The names: what Nintendo's firmware does in each (run in wup-emu);
+   it shows an error for those without one */
+static int start_mode;
+static void start_name(char *t, int cap) {
+    static const char *const names[15] = { [0] = "Normal", [2] = "Background", [5] = "Pairing", [6] = "After an Update", [7] = "Update", [9] = "TV Remote", [11] = "Turn Off", [12] = "Service Menu", [14] = "Standby" };
+    const char *n = start_mode >= 0 && start_mode < 15 ? names[start_mode] : NULL;
+    snprintf(t, (size_t)cap, "%d: %s", start_mode, n ? n : "Unknown");
+}
 static void system_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "System", "B Back    A Select");
     menu_refresh_info();
@@ -815,6 +823,7 @@ static void system_screen(lv_obj_t *scr) {
     sw_row_icon(l, WUP_SYMBOL_TERMINAL, "Developer Mode", !M.cfg.debug_off, on_dev);
     note(l, "Lets development tools on your network read and change the GamePad's memory and flash. Keep it off unless you need it.");
     row(l, WUP_SYMBOL_CHIP, "Firmware", M.firmware, NULL, NULL);
+    { char t[32]; start_name(t, sizeof t); row(l, LV_SYMBOL_POWER, "Start Mode", t, NULL, NULL); }
     row(l, LV_SYMBOL_REFRESH, "Reset", NULL, on_open, reset_screen);
 }
 
@@ -1348,6 +1357,7 @@ static void status_text(void) {
     if (clk && strcmp(lv_label_get_text(clk), c)) { lv_label_set_text(clk, c); if (c[0]) lv_obj_remove_flag(clk, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(clk, LV_OBJ_FLAG_HIDDEN); }
 }
 static void on_menu(lv_event_t *e) { (void)e; defer(pop); }
+static void start_pair(void) { wiiu_go("pair"); }
 static void start_screen(lv_obj_t *scr) { start_view(page(scr, "drc_selene", "A Select"), M.cfg.light, on_wiiu, on_menu); }
 void ui_start(int selected, unsigned flags) {
     updates = flags & (WUP_HO_UPD_CHECKED | WUP_HO_UPD_MENU | WUP_HO_UPD_APPS);
@@ -1358,6 +1368,11 @@ void ui_start(int selected, unsigned flags) {
     stack[0] = home_screen; depth = 0;
     if (apps_to_move()) { moving = 1; bg(move_work, move_done); }
     else if (selected < 0 || (flags & WUP_HO_WIIU)) { stack[1] = start_screen; focus_at[1] = 0; depth = 1; }
+    start_mode = uic_query(0x05);
+    if (selected < 0 && !moving) {                 /* the pad has just started: SYNC pairs, TV opens the remote, as on Nintendo's */
+        if (start_mode == 5) defer(start_pair);
+        if (start_mode == 9) stack[1] = remote_screen;
+    }
     if (flags & WUP_HO_STREAMER) { stack[1] = streamer_screen; focus_at[1] = 0; depth = 1; }   /* (it ended: ready for the next) */
     sound_init(); lv_group_set_focus_cb(lv_group_get_default(), on_group_focus);
     lv_indev_add_event_cb(wup_lvgl_touch(), on_touch, LV_EVENT_PRESSED, NULL);
