@@ -46,8 +46,7 @@ void uic_home_led(int level) {
    kernel, so the input task sends what is lit again every second. An "off" for one colour puts out the other one too
    (seen on a pad: a steady blue only flashed with "red off" sent after it), so the offs go first. The UIC keeps the
    light through power-off, as for the HOME light. The two never light at once (the last one sent wins), so for purple
-   they swap, slowly: a command every 4 ms (a solid purple) is the suspect for a pad whose chip stopped giving
-   readings until its battery was pulled (2027-01-01) */
+   they swap every 8 ms (every 4 ms was solid purple too; half the commands to the chip) */
 static u8 power_light[2];                             /* blue, red */
 static void light_send(int i) { u8 c[3] = { 0x08, (u8)(1 + i), power_light[i] }; uic_cmd(c, 3, NULL, 0); }
 void uic_light_refresh(void) {
@@ -61,7 +60,7 @@ void uic_power_light(int blue, int red) {
 void uic_light_tick(void) {                            /* every 4 ms: input.c */
     static u32 t;
     t++;
-    if (power_light[0] && power_light[1]) { if (!(t % 125)) light_send((int)(t / 125 & 1)); }   /* (every 0.5 s) */
+    if (power_light[0] && power_light[1]) { if (!(t & 1)) light_send((int)(t >> 1 & 1)); }   /* (every 8 ms) */
     else if (!(t % 250)) uic_light_refresh();
 }
 
