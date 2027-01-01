@@ -27,6 +27,7 @@ N(int, wup_net_start, (const uint8_t *m)) N(int, wup_net_dhcp, (void)) N(int, wu
 #define gfx_present_all() (void)0
 #define gfx_brightness(l) (void)0
 int wup_video_open(void), wup_video_need_key(void), wup_video_frame(const void *d, unsigned n, int key);
+int wup_mic_open(void), wup_mic_read(int16_t *out, int max); void wup_mic_close(void);
 '''
 TEST = r'''
 #include <assert.h>
@@ -41,6 +42,10 @@ static int uic_stub(const u8 *q, int nq, u8 *in, int n) { (void)nq; memset(in, 0
 static const wupk_t k = { uic_stub, 0, 0, 0 };
 const wupk_t *WUPK = &k; void (*wup__net_log)(const char *); u32 clock_ms(void) { return 0; } int pair_main(void) { return 0; }
 static int got[64], ngot, need;
+static int recording, heard;
+int wup_mic_open(void) { recording = 1; return 0; }
+void wup_mic_close(void) { recording = 0; }
+int wup_mic_read(int16_t *o, int max) { assert(recording); int n = max < 500 ? max : 500; for (int i = 0; i < n; i++, heard++) o[i] = (int16_t)(heard * 2); return n; }
 int wup_video_open(void) { return 0; }
 int wup_video_need_key(void) { return need; }
 int wup_video_frame(const void *d, unsigned n, int key) { const u8 *p = d; assert(n == 3000); for (int i = 0; i < 3000; i++) assert(p[i] == (u8)(p[0] + i * 13)); got[ngot++] = p[0] | key << 8; return 0; }
@@ -92,6 +97,14 @@ int main(void) {
     ask_pad("000000000d000d007e010000004005160000000100", "0100000000000d00" "020000000c000d007e0100000009051600000000");
     ask_pad("000000000c000e007e0100000040050100000000", "0100000000000e00" "020000000c000e007e0100080009050100050000");
     ask_pad("000001000000110000", "0100010000001100" "020001001000110000160019000000008000400000000000");
+    mic(); assert(!recording);                          /* not asked for yet */
+    ask_pad("000001000800120000000000010000" "00", "0100010000001200" "020001001000120000160019000000008000400000000000");
+    nsaid = 0; mic(); assert(recording && !nsaid);       /* 500 of the 768 samples */
+    mic(); assert(nsaid == 520 && said[0] == 0xd0 && said[1] == 0 && said[2] == 2 && said[3] == 0);
+    assert(((int16_t *)(said + 8))[0] == 2 && ((int16_t *)(said + 8))[255] == (3 * 255 + 1) * 2);   /* 48 kHz to 16 */
+    nsaid = 0; mic(); mic(); assert(nsaid == 520 && said[1] == 1);
+    ask_pad("000001000800150000000000000000" "00", "0100010000001500" "020001001000150000160019000000008000400000000000");
+    mic(); assert(!recording);
     ask_pad("000002000000130000", "0100020000001300" "0200020000001300");
     ask_pad("02000000000005000000", "0300000000000500");
     ask_pad("00000000ff00050000", "");                    /* a length past the packet */

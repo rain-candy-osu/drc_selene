@@ -8,7 +8,7 @@
  * The protocol follows Vanilla (https://github.com/vanilla-wiiu/vanilla, lib/gamepad: GPL, no version named, so used
  * here under this project's GPL-3.0-or-later, by its section 9), and the answers Nintendo's firmware 7677 gave a test
  * console in the emulator. The picture is each frame's bare slice data, as the hardware decoder takes it.
- * Not yet: the microphone, the camera, NFC, and the screen's refresh kept in step with the console's. */
+ * Not yet: the camera, NFC, and the screen's refresh kept in step with the console's. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,7 @@ static void send_console(int s, const void *d, u32 n) {
 static void uic(u8 a, u8 b, u8 c, u8 n, int nq, void *in) { const u8 q[4] = { a, b, c, n }; WUPK->uic(q, nq, in, nq == 1 && a == 0x10 ? 1 : n); }
 
 /* what came from the console, shown while there is no picture and when it ends: a photo of it says where it stops */
-static struct { u32 rx[NSOCK], whole, begun, keys, lost, late, shown, cmd, odd[6], marked, asked, config, slow; u8 start[16]; } seen;             /* (start: the last frame's first header) */
+static struct { u32 rx[NSOCK], whole, begun, keys, lost, late, shown, cmd, odd[6], marked, asked, config, slow, mics; u8 start[16]; } seen;             /* (start: the last frame's first header) */
 
 /* ---- the picture. Packets of a frame come in order; one missing: the frame is dropped and a keyframe asked for.
    The decoder must never run dry, so it starts with HOLD frames ready */
@@ -140,6 +140,24 @@ static void audio(const u8 *p, u32 len) {
     if (!(p[0] & 0x10) && wup_audio_queued() < 48000 / 10) wup_audio_queue(s, (int)(n / 4));
 }
 
+/* ---- the microphone, while the console asks for it: 512 bytes of 16 kHz mono each 16 ms, the sound's own header
+   (Vanilla's: format 6, mono, a 10-bit count, the length) */
+static int mic_want, mic_is;                              /* asked for; recording */
+static void mic(void) {
+    static int16_t in[3 * 256]; static int have; static u16 count;
+    if (mic_want != mic_is) { if (mic_want) wup_mic_open(); else wup_mic_close(); mic_is = mic_want; have = 0; }
+    if (!mic_is) return;
+    int n = wup_mic_read(in + have, 3 * 256 - have);
+    if (n > 0) have += n;
+    if (have < 3 * 256) return;
+    static u8 m[8 + 512] __attribute__((aligned(4)));
+    int16_t *o = (int16_t *)(m + 8);
+    for (int i = 0; i < 256; i++) o[i] = (int16_t)((in[3 * i] + in[3 * i + 1] + in[3 * i + 2]) / 3);   /* shortcut: a crude filter from 48 kHz, a proper one if voices sound harsh */
+    m[0] = (u8)(0xd0 | (count >> 8 & 3)); m[1] = (u8)count; m[2] = 512 >> 8; m[3] = 0;
+    send_console(S_AUD, m, sizeof m);
+    count++; seen.mics++; have = 0;
+}
+
 /* ---- commands: {type 0 ask, 1 taken, 2 answer, 3 answer taken; what; length; number} (u16, little endian), then for
    "what" 0: 7E 01 ids[3] flags service method error[2] length[2] (big endian), data */
 static u8 eeprom[0x300], uic_ver[4];                       /* (read once: the console asks for them over and over) */
@@ -187,7 +205,8 @@ static void command(const u8 *p, u32 len) {
         r[13] = (u8)((q[5] & 0x3c) << 3 | (q[5] >> 3 & 0xfc) | 1);
         r[16] = 0; r[17] = (u8)err; r[18] = (u8)(n >> 8); r[19] = (u8)n;
         n += 12;
-    } else if (p[2] == 1 && !p[3]) {                      /* the microphone and camera: said to be as asked, never on */
+    } else if (p[2] == 1 && !p[3]) {                      /* the microphone and camera (the microphone: q[4] on or off) */
+        if (size >= 5) mic_want = q[4] != 0;
         static const u8 v[16] = { 0, 0x16, 0, 0x19, 0, 0, 0, 0, 0x80, 0, 0x40 };
         memcpy(r + 8, v, n = 16);
     } else if (p[2] != 2 || p[3]) return;                 /* (2: the time) */
@@ -221,7 +240,7 @@ static void details(const char *title, const char *sub) {
     static char s[7][400]; int n = 0;
     snprintf(s[0], sizeof s[0], "Picture %u, %u lost, %u late, %u frames, %u of %u key, %u starts", (unsigned)seen.rx[S_VID], (unsigned)seen.lost, (unsigned)seen.late, (unsigned)seen.whole, (unsigned)seen.keys, (unsigned)seen.begun, (unsigned)seen.shown);
     snprintf(s[1], sizeof s[1], "Sound %u, commands %u (last %x), Wi-Fi %d/%x, radio lost %u", (unsigned)seen.rx[S_AUD], (unsigned)seen.rx[S_CMD], (unsigned)seen.cmd, WUPK->wifi_state(), (unsigned)WUPK->wifi_why(), (unsigned)WUPK->wifi_rx_lost());
-    snprintf(s[2], sizeof s[2], "Asked %u, key packets %u, config %u, slowest %u ms", (unsigned)seen.asked, (unsigned)seen.marked, (unsigned)seen.config, (unsigned)seen.slow);
+    snprintf(s[2], sizeof s[2], "Asked %u, key packets %u, config %u, slowest %u ms, mic %u", (unsigned)seen.asked, (unsigned)seen.marked, (unsigned)seen.config, (unsigned)seen.slow, (unsigned)seen.mics);
     for (int i = 0; i < 16; i++) n += snprintf(s[3] + n, sizeof s[3] - (size_t)n, "%02x%s", seen.start[i], i % 4 == 3 ? " " : "");
     n = snprintf(s[4], sizeof s[4], "Unknown:"); for (int i = 0; i < 6 && seen.odd[i]; i++) n += snprintf(s[4] + n, sizeof s[4] - (size_t)n, " %x", (unsigned)seen.odd[i]);
     wup_net_stats(s[5], sizeof s[5]);                     /* (two lines of it: frames, then lwIP's buffers) */
@@ -311,7 +330,7 @@ int wiiu_main(void) {
         struct sockaddr_in me = { .sin_family = AF_INET, .sin_port = htons(port[i]) };
         sk[i] = socket(AF_INET, SOCK_DGRAM, 0);
         int tos = 0x20;                                   /* (see the kernel's send_now) */
-        if (i == S_CMD) setsockopt(sk[i], IPPROTO_IP, IP_TOS, &tos, sizeof tos);
+        if (i == S_CMD || i == S_AUD) setsockopt(sk[i], IPPROTO_IP, IP_TOS, &tos, sizeof tos);
         if (sk[i] < 0 || bind(sk[i], (struct sockaddr *)&me, sizeof me)) return 1;
     }
     wup_audio_open();
@@ -339,6 +358,7 @@ int wiiu_main(void) {
         u32 now = clock_ms();
         if (want_open && !video_open) { readout_stop(); gfx_brightness(0); video_open = !wup_video_open(); want_open = 0; }
         controls(now);
+        mic();
         if (ask && now - asked_ms > 100) {
             static const u8 m[4] = { 1 };                 /* (each second one at priority 1: which of them a console heeds is not known) */
             int tos = seen.asked++ & 1 ? 0x20 : 0;
@@ -347,6 +367,7 @@ int wiiu_main(void) {
         }
         if (WUPK->wifi_state() != 2 && (int)(*WUPK->ms - last_rx) > 8000) lost = 1;
     }
+    mic_want = 0; mic();                                  /* (off) */
     WUPK->red_led(0);
     wup_net_direct(0, 0);
     readout_stop();
