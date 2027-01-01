@@ -35,6 +35,13 @@ void config_started(const config_t *c) {
     u32 left;
     if (newest_addr && !WUPK->flash_read(newest_addr + sizeof(rec_t), &left, 4) && left != ~0u) config_save(c);
 }
+int config_next_stock(void) {
+    u32 left;
+    if (!newest_addr) return 0;                        /* (no record: no Autoboot) */
+    if (WUPK->flash_read(newest_addr + sizeof(rec_t), &left, 4)) return -1;
+    for (int i = 0; i < 2; i++) left &= left - 1;      /* (two starts unfinished) */
+    return WUPK->flash_write(newest_addr + sizeof(rec_t), &left, 4);
+}
 int config_erase(void) {
     newest_seq = 0; newest_addr = 0;
     return WUPK->flash_erase4k(SECT0) | WUPK->flash_erase4k(SECT1);

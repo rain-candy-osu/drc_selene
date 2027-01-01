@@ -6,6 +6,10 @@ Changed here (December 2026): the name, a new home screen, and Software Update l
 **Going back to Nintendo's software**
 - Without Autoboot, just turn the GamePad on; hold A for drc_selene. With Autoboot (Settings > System > Boot) it is the
 - Autoboot steps aside when the pad restarts for pairing, the TV button or a console firmware update.
+- Emergency Mode, for when the menu is broken: hold ZL and ZR while drc_selene starts (with A too, without Autoboot). It
+  starts only the saved Wi-Fi and the update port, for `install.py --hotfix` from a computer; A there makes the next
+  start Nintendo's, for the Wii U installer. Anyone on that network can write to the pad while it is open, Developer
+  Mode or not.
   other way round: hold A for Nintendo's.
 - With Autoboot, two starts in a row that don't get as far as a working menu: the next one is Nintendo's. Hold A to try
   drc_selene again.

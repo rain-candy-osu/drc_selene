@@ -172,6 +172,7 @@ int flash_pairing(const void *p, u32 n);
 int flash_program(u32 addr, const void *p, u32 n);
 extern int flash_app;                            /* an app runs: it writes to the storage only (app.c) */
 void flash_app_begin(void);
+extern int from_hook;                            /* main.c: started by the early hook */
 void start_begun(void);                          /* app.c: a start counted, for the early hook */
 
 /* uic.c: the UIC (buttons, sticks, touch, battery, power), over SPI */

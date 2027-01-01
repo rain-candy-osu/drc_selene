@@ -11,7 +11,10 @@ static void idle(void *unused) {
     for (;;) __asm__ volatile("mcr p15, 0, %0, c7, c0, 4" :: "r"(0));   /* sleep until an interrupt */
 }
 
+int from_hook;                                           /* Nintendo's firmware is there to go back to (app.c) */
+
 int main(u32 boot_arg) {
+    from_hook = boot_arg == HOOK_ARG;
     uart_init();
     klog("\nwup-homebrew kernel: start, chip revision %02x%s\n", soc_rev(), boot_arg == HOOK_ARG ? "" : " (not from the early hook)");
     irq_init();

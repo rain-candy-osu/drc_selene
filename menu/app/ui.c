@@ -809,7 +809,7 @@ static void zone_screen(lv_obj_t *scr) {
    it shows an error for those without one */
 static int start_mode;
 static void start_name(char *t, int cap) {
-    static const char *const names[15] = { [0] = "Normal", [2] = "Background", [5] = "Pairing", [6] = "After an Update", [7] = "Update", [9] = "TV Remote", [11] = "Turn Off", [12] = "Service Menu", [14] = "Standby" };
+    static const char *const names[15] = { [0] = "Normal", [2] = "Background", [5] = "Pairing", [6] = "After an Update", [7] = "Update", [9] = "TV Remote", [11] = "Turn Off", [12] = "Emergency", [14] = "Standby" };
     const char *n = start_mode >= 0 && start_mode < 15 ? names[start_mode] : NULL;
     snprintf(t, (size_t)cap, "%d: %s", start_mode, n ? n : "Unknown");
 }

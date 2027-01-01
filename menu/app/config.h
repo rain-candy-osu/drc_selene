@@ -14,4 +14,5 @@ typedef struct {
 int config_load(config_t *c);        /* 1 = a valid record was found */
 int config_save(const config_t *c);  /* 0 = written and verified */
 void config_started(const config_t *c);  /* this start went well (for Autoboot: config.c) */
+int config_next_stock(void);         /* Nintendo's firmware at the next start, Autoboot or not; until the menu runs again */
 int config_erase(void);              /* both records gone: the next start has the defaults (0 = done) */

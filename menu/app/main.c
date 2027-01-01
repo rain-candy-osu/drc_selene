@@ -10,6 +10,7 @@
 #include "wup_hw.h"
 #include "wupfmt.h"
 #include "fs.h"
+#include "gfx.h"
 
 WUP_APP("drc_selene");
 menu_t M;
@@ -263,16 +264,69 @@ int menu_reset(void (*tick)(void)) {
     return r;
 }
 
+/* ---- emergency: the pad started in the UIC's mode 12 (Nintendo's service menu), or with ZL and ZR held. Only the saved
+   settings, the saved network and the update port: no storage, apps, clock, sound or LVGL, so that what broke the menu
+   is not in the way. Nothing is written to flash but by an update, or A. Returns: B, the menu as usual */
+static void emergency_show(const char *net, const char *how, const char *a) {
+    gfx_fill(0, 0, GFX_W, GFX_H, RGB(0x10, 0x12, 0x16));
+    gfx_text_c(&font_title, GFX_W / 2, 90, "Emergency Mode", RGB(255, 255, 255));
+    gfx_text_c(&font_label, GFX_W / 2, 126, "drc_selene " MENU_VERSION, RGB(0xa0, 0xa6, 0xae));
+    gfx_text_c(&font_label, GFX_W / 2, 200, net, RGB(255, 255, 255));
+    gfx_text_c(&font_label, GFX_W / 2, 236, how, RGB(0xa0, 0xa6, 0xae));
+    gfx_text_c(&font_label, GFX_W / 2, 320, a, RGB(255, 255, 255));
+    gfx_text_c(&font_label, GFX_W / 2, 400, "B: open drc_selene as usual    Hold Power: turn off", RGB(0xa0, 0xa6, 0xae));
+    gfx_present_all();
+}
+static void emergency(int have) {
+    static char net[80], how[120];
+    const char *a = "A: update from the Wii U (turns off; then turn on and run the installer)";
+    char last[20] = "?"; int was = -1;
+    while (wup_buttons()) wup_sleep(16);               /* (ZL and ZR let go of) */
+    emergency_show("Starting Wi-Fi...", "", a);
+    wifi_country(menu_country());
+    if (have && M.cfg.wifi_saved) aj_state = 1;
+    for (;;) {
+        unsigned b = wup_buttons();
+        int busy = dbg_open && dbgsrv_active();
+        if (!busy && (b & WUP_B)) break;
+        if (!busy && (b & WUP_A)) {
+            if (!config_next_stock()) WUPK->power_off();
+            a = "Could not be set. Hold A while turning the pad on instead."; was = -1;
+            while (wup_buttons()) wup_sleep(16);
+        }
+        autojoin_step();
+        if (net_started) ip_text();
+        if (M.ip[0] && !dbg_open) dbg_open = !dbgsrv_open();
+        if (dbg_open) dbgsrv_step();
+        int now = busy ? 2 : aj_state ? 1 : 0;
+        if (now != was || strcmp(last, M.ip)) {
+            was = now; strcpy(last, M.ip);
+            if (M.ip[0]) {
+                snprintf(net, sizeof net, busy ? "A computer is connected: don't turn the pad off" : "Ready for an update from a computer");
+                snprintf(how, sizeof how, "WUP_PORT=tcp:%s python3 menu/tools/install.py --hotfix", M.ip);
+            } else {
+                snprintf(net, sizeof net, now ? "Joining the saved network..." : M.cfg.wifi_saved ? "The saved network was not found" : "No Wi-Fi network is saved");
+                snprintf(how, sizeof how, now ? "" : "No update from a computer without it");
+            }
+            emergency_show(net, how, a);
+        }
+        wup_sleep(busy ? 1 : 10);
+    }
+    if (dbg_open) { dbgsrv_close(); dbg_open = 0; }    /* (Developer Mode decides again) */
+    while (wup_buttons()) wup_sleep(16);
+}
+
 int main(void) {
     wup_screen_hold();                                 /* (it always presents its first screen: shown with that, not before) */
     const wup_handoff_t *pb = wup_handoff();
     int resumed = pb && pb->runs > 0;
     if (resumed && (pb->flags & WUP_HO_RADIO_READY)) radio_ready = 1;      /* patched and up already: never twice */
-    M.fs_ok = wup_fs_ok();
     memset(&M.cfg, 0, sizeof M.cfg);
     M.cfg.light = 1;                                   /* new pads: light, Developer Mode off, file sharing on */
     M.cfg.debug_off = 1;
     int have = config_load(&M.cfg);
+    if (!resumed && ((wup_buttons() & (WUP_ZL | WUP_ZR)) == (WUP_ZL | WUP_ZR) || uic_query(0x05) == 12)) emergency(have);
+    M.fs_ok = wup_fs_ok();
     if (!M.cfg.bright10) {                             /* an older menu's level (1..5), or none yet: the pad's own */
         int p = M.cfg.brightness >= 1 && M.cfg.brightness <= 5 ? hw_backlight_percent(M.cfg.brightness) : hw_backlight_default();
         M.cfg.brightness = (uint8_t)(p >= 10 ? p / 10 : p >= 0 ? 1 : 7); M.cfg.bright10 = 1;
@@ -280,7 +334,7 @@ int main(void) {
     if (M.cfg.brightness < 1 || M.cfg.brightness > 10) M.cfg.brightness = M.cfg.brightness ? 7 : 1;   /* (10..100 %: never dark) */
     hw_backlight(M.cfg.brightness * 10);
     wifi_country(menu_country());                      /* (before the radio starts) */
-    if (have && M.cfg.wifi_saved) aj_state = 1;
+    if (have && M.cfg.wifi_saved && !M.ip[0]) aj_state = 1;
     share_load();
     clock_load();
     apps_scan();

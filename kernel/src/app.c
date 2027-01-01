@@ -121,8 +121,24 @@ static int run_staged(volatile wup_handoff_t *pb) {
     return ((int (*)(void))entry)();
 }
 
+/* the starts that are not for the menu (the UIC's boot mode; what Nintendo's firmware does in each: ROADMAP.md). Any
+   button held: the menu anyway, so no mode can shut it out */
+static void start_mode(void) {
+    static const u8 ask = 0x05, again[2] = { 0x01, 0x06 };
+    u8 mode = 0;
+    if (input_report[2] | input_report[3] || uic_cmd(&ask, 1, &mode, 1)) return;
+    if (mode == 2 || mode == 14) power_off();             /* (screen off, for a console: nothing for it here yet) */
+    if (mode == 6 && from_hook) {                         /* a console's update: Nintendo's firmware has to take it */
+        klog("start: mode 6: to Nintendo's firmware\n");
+        start_begun();                                    /* (the second in a row: the hook leaves Autoboot alone) */
+        uic_cmd(again, 2, NULL, 0);                       /* (restart in this mode) */
+        sched_sleep(2000);                                /* (still here: it did not; the menu) */
+    }
+}
+
 void apps_run(void *unused) {
     (void)unused;
+    start_mode();
     volatile wup_handoff_t *pb = WUP_HANDOFF;
     memset((void *)pb, 0, sizeof *pb);
     pb->magic = WUP_HANDOFF_MAGIC; pb->version = 2;

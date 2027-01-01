@@ -14,11 +14,12 @@ drc_selene directly, with no hook in Nintendo's program.
 - [ ] A rescue for a menu that will not start: stage 2 has no fallback of its own
 - [ ] The serial (UART) restore tested on the pad
 - [ ] Updates without the Wii U installer, which needs Nintendo's firmware: Software Update or Wi-Fi
-- [x] Starts in mode 5 (SYNC: pairing), 9 (TV: the remote) and 11 (turn off); Settings > System > Start Mode shows the
-  mode. Tried in wup-emu only
-- [ ] The other starts, which open the menu as usual. What Nintendo's firmware does in them (wup-emu): 2 connects with
-  the screen off, then turns off; 6 stores a setting and restarts in mode 0; 7 never reaches us (its loader handles
-  it); 12 a service menu; 14 screen off, then turns off; 1 an error without a pairing; 3, 4, 8, 10, 13 an error
+- [x] Starts in mode 5 (SYNC: pairing), 9 (TV: the remote), 11 (turn off), 12 (Emergency Mode), 2 and 14 (for a console,
+  screen off: turned off), 6 (a console's update: handed to Nintendo's firmware). Tried in wup-emu only; Settings >
+  System > Start Mode shows the mode
+- [ ] Modes 2 and 14 for real: Nintendo's firmware connects to the console with the screen off. 1, 3, 4, 8, 10 and 13 are
+  errors there and open the menu here; 7 never reaches us (its loader handles it)
+- [ ] Without Nintendo's firmware: taking a console's update (mode 6) ourselves
 - [ ] Low battery: a warning and a clean power-off (the menu only shows the level)
 
 ## Playing on the Wii U
