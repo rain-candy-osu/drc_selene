@@ -710,11 +710,12 @@ static void on_dev(lv_event_t *e) {
 
 static void fmt_size(char *t, int cap, uint32_t kb);
 static void on_storage(lv_event_t *e);
-static void on_wiiu(lv_event_t *e) {               /* (its user data: "wiiu" or "pair") */
+static void wiiu_go(const char *arg) {             /* "wiiu" or "pair" */
     job_wait();                                    /* (the look for updates may still have the network) */
-    const char *err = menu_stream(lv_event_get_user_data(e));
+    const char *err = menu_stream(arg);
     if (err) wup_alert("Can't Connect Now", err, "OK", NULL, NULL, 0);
 }
+static void on_wiiu(lv_event_t *e) { wiiu_go(lv_event_get_user_data(e)); }
 static void settings_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Settings", "B Back    A Select");
     row(l, WUP_SYMBOL_GLOBE, "Connect to Wii U", "Experimental", on_wiiu, "wiiu");
@@ -1353,7 +1354,7 @@ void ui_start(int selected, unsigned flags) {
     apply_theme();
     stack[0] = home_screen; depth = 0;
     if (apps_to_move()) { moving = 1; bg(move_work, move_done); }
-    else if (selected < 0) { stack[1] = start_screen; focus_at[1] = 0; depth = 1; }
+    else if (selected < 0 || (flags & WUP_HO_WIIU)) { stack[1] = start_screen; focus_at[1] = 0; depth = 1; }
     if (flags & WUP_HO_STREAMER) { stack[1] = streamer_screen; focus_at[1] = 0; depth = 1; }   /* (it ended: ready for the next) */
     sound_init(); lv_group_set_focus_cb(lv_group_get_default(), on_group_focus);
     lv_indev_add_event_cb(wup_lvgl_touch(), on_touch, LV_EVENT_PRESSED, NULL);
@@ -1374,6 +1375,7 @@ void ui_step(void) {
         }
         if (!job_quiet) return;
     }
+    if ((pressed & WUP_SYNC) && stack[depth] != update_screen && stack[depth] != erasing_screen) { wiiu_go("pair"); return; }   /* (as on Nintendo's: SYNC pairs) */
     if (deferred) { void (*f)(void) = deferred; deferred = 0; f(); held = wup_buttons(); return; }
     if (wup_alert_shown()) {                       /* an alert: the buttons are its own */
         if (pressed & (WUP_A | WUP_B | WUP_LEFT | WUP_RIGHT)) sound_click();

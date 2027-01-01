@@ -258,7 +258,8 @@ static int cancelled(void) { return (wup_buttons() & WUP_B) || way_out(); }
 static void stop_with(const char *title, const char *sub) {   /* shown until B */
     say(title, sub);
     while (wup_buttons() & WUP_B) wup_sleep(16);
-    while (!cancelled()) wup_sleep(16);
+    while (!cancelled() && !(wup_buttons() & WUP_SYNC)) wup_sleep(16);
+    if (wup_buttons() & WUP_SYNC) pair_main();
 }
 
 int wiiu_main(void) {
@@ -270,7 +271,7 @@ int wiiu_main(void) {
     if (e == -10) {
         say("Not Paired", "This GamePad doesn't know a Wii U yet. A: pair it now. B: back");
         while (wup_buttons()) wup_sleep(16);
-        while (!cancelled()) { if (wup_buttons() & WUP_A) return pair_main(); wup_sleep(16); }
+        while (!cancelled()) { if (wup_buttons() & (WUP_A | WUP_SYNC)) return pair_main(); wup_sleep(16); }
         return 0;
     }
     if (e) { stop_with("Couldn't Start Wi-Fi", "Turn the GamePad off and on, then try again. B: back"); return 0; }
@@ -280,6 +281,7 @@ int wiiu_main(void) {
     int net = 0; u32 t0 = clock_ms();
     while (!wup_net_ip()) {
         int s = WUPK->wifi_state();
+        if (!net && (wup_buttons() & WUP_SYNC)) return pair_main();
         if (s == 2 && !net) {
             say("Connecting to the Wii U", "Found it. Asking for an address");
             if (wup_net_start(WUPK->mac)) return 1;
@@ -291,7 +293,7 @@ int wiiu_main(void) {
             while (wup_buttons()) wup_sleep(16);
             while (!cancelled()) {
                 unsigned p = wup_buttons();
-                if (p & WUP_A) return pair_main();
+                if (p & (WUP_A | WUP_SYNC)) return pair_main();
                 if (p & WUP_Y) { WUPK->wifi_pairing(0, 0, 0, 0); return wiiu_main(); }
                 wup_sleep(16);
             }

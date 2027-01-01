@@ -14,6 +14,7 @@ STUB = r'''
 #define WUP_TV 2
 #define WUP_A 4
 #define WUP_Y 8
+#define WUP_SYNC 16
 enum { font_title, font_label };
 typedef struct { int (*uic)(const uint8_t *, int, uint8_t *, int); int (*wifi_console)(int); int (*wifi_state)(void); const uint8_t *mac; uint32_t (*wifi_why)(void), (*wifi_rx_lost)(void); const volatile uint32_t *ms; void (*red_led)(int); int (*wifi_pairing)(const uint8_t *, uint32_t, const uint8_t *, uint32_t); } wupk_t;
 extern const wupk_t *WUPK;

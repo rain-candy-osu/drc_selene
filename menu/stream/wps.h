@@ -9,4 +9,7 @@ void wps_begin(const uint8_t *mac, const uint8_t *bssid, const uint8_t *symbols,
 int wps_hello(uint8_t *out);                            /* the frame that starts it -> its length */
 int wps_frame(const uint8_t *in, uint32_t n, uint8_t *out);   /* a frame from the console -> the answer's length, or 0 */
 int wps_state(wps_net_t *net);                          /* WPS_DONE: the network in *net */
+/* for the screen when it fails: -> the message awaited (2, 4, 6, 8; 0: none of ours sent yet); *why: 0 still waiting,
+ * 1 the console ended it, 2 its message didn't check out, 3 it came in pieces */
+int wps_step(int *why);
 void wps_end(void);                                     /* everything secret wiped */

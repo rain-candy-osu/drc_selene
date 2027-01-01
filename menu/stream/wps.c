@@ -38,7 +38,7 @@ static struct {
     u8 pke[PK], pkr[PK], auth[32], wrap[16], psk[2][16], rh[2][32];
     u8 last[1000]; u32 last_n;                         /* the message before: each signature covers it too */
     u8 sent[WPS_FRAME]; u32 sent_n; int sent_id;       /* the last answer, for a question asked again */
-    int want, state; wps_net_t net;
+    int want, state, why; wps_net_t net;
 } w;
 
 typedef struct { const void *d; u32 n; } part;
@@ -155,7 +155,7 @@ static u32 answer(const u8 *m, u32 n, u8 *msg, int *op) {
     u8 b[400], h[32]; int l; u8 *o;
     const u8 *t = get(m, n, TYPE, 1, 0), *a;
     if (!t) return 0;
-    if (*t == NACK) { a = get(m, n, CONFIG_ERROR, 2, 0); w.state = a && a[1] == 18 ? WPS_REFUSED : WPS_FAILED; *op = OP_NACK; return refusal(msg, 0); }
+    if (*t == NACK) { a = get(m, n, CONFIG_ERROR, 2, 0); w.state = a && a[1] == 18 ? WPS_REFUSED : WPS_FAILED; w.why = 1; *op = OP_NACK; return refusal(msg, 0); }
     *op = OP_MSG;
     if (*t != w.want || n > sizeof w.last) goto bad;
     if (!(a = get(m, n, E_NONCE, 16, 0)) || !same(a, w.n1, 16)) goto bad;
@@ -196,7 +196,7 @@ static u32 answer(const u8 *m, u32 n, u8 *msg, int *op) {
     memcpy(w.last, msg, n); w.last_n = n;
     return n;
 bad:
-    w.state = WPS_FAILED; *op = OP_NACK;
+    w.state = WPS_FAILED; w.why = 2; *op = OP_NACK;
     return refusal(msg, 0);
 }
 
@@ -214,7 +214,7 @@ int wps_frame(const u8 *in, u32 n, u8 *out) {
     if (n < 22 || in[12] != 0x88 || in[13] != 0x8e || in[15] || !same(in + 6, w.bssid, 6)) return 0;
     const u8 *e = in + 18; u32 l = (u32)e[2] << 8 | e[3], k = 0; u8 *o = out + 18;
     if (l > n - 18 || l < 4) return 0;
-    if (e[0] == 4 && w.state == WPS_GOING) w.state = WPS_FAILED;   /* (it gave up; after "done" this is the normal end) */
+    if (e[0] == 4 && w.state == WPS_GOING) { w.state = WPS_FAILED; w.why = 1; }   /* (it gave up; after "done" this is the normal end) */
     if (e[0] != 1 || l < 5) return 0;
     if (e[1] == w.sent_id) { memcpy(out, w.sent, w.sent_n); return (int)w.sent_n; }
     if (w.state != WPS_GOING) return 0;
@@ -222,7 +222,7 @@ int wps_frame(const u8 *in, u32 n, u8 *out) {
     else if (l >= 14 && same(e + 4, wsc, 8)) {
         int op = OP_MSG; u32 skip = e[13] & 1 ? 2 : 0;
         if (l < 14 + skip) return 0;
-        if (e[13] & 2) { w.state = WPS_FAILED; return 0; }
+        if (e[13] & 2) { w.state = WPS_FAILED; w.why = 3; return 0; }
         u8 *msg = o + 14;
         if (e[12] == OP_START && !w.last_n) { k = (u32)(m1(msg) - msg); memcpy(w.last, msg, k); w.last_n = k; w.want = M2; }
         else if (e[12] == OP_MSG || e[12] == OP_NACK) k = answer(e + 14 + skip, l - 14 - skip, msg, &op);
@@ -243,4 +243,8 @@ void wps_begin(const u8 *mac, const u8 *bssid, const u8 *symbols, const u8 *rnd)
     w.sent_id = -1;
 }
 int wps_state(wps_net_t *net) { if (net && w.state == WPS_DONE) *net = w.net; return w.state; }
+int wps_step(int *why) {
+    static const u8 number[] = { [M2] = 2, [M4] = 4, [M6] = 6, [M8] = 8 };
+    *why = w.why; return number[w.want];
+}
 void wps_end(void) { memset(&w, 0, sizeof w); w.sent_id = -1; }

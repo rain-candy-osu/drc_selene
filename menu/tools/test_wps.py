@@ -22,6 +22,7 @@ int main(int c, char **v) {
         if (wps_state(0) == 1) { printf(" "); show(net.ssid, net.ssid_len); printf(" "); show(net.key, net.key_len); }
         printf("\n"); fflush(stdout);
     }
+    { int why, m = wps_step(&why); printf("%d %d\n", m, why); }
 }
 '''
 def build(d):
@@ -45,22 +46,25 @@ def pair(exe, pad, console, hurt=None, again=False):
                 p.stdin.write(r.hex() + '\n'); p.stdin.flush(); now = p.stdout.readline().strip('\n').split(' ')
                 assert got is None or got[0] == now[0], 'a question asked again got another answer'
                 got = now
-    p.stdin.close(); assert p.wait() == 0
+    global END
+    p.stdin.close(); END = p.stdout.read().split(); assert p.wait() == 0
     return got, con.done
 def main():
     with tempfile.TemporaryDirectory() as d:
         build(d); exe = d + '/t'; want = [pc.SSID.hex(), pc.KEY.hex()]
         for s in ('0123', '3210', '0000', '3333'):
             for again in (0, 1):
-                got, con = pair(exe, s, s, again=again); assert got[1] == '1' and got[2:] == want and con == 1, (s, got, con)
+                got, con = pair(exe, s, s, again=again); assert got[1] == '1' and got[2:] == want and con == 1 and END == ['8', '0'], (s, got, con, END)
         for a, b in (('0123', '0132'), ('0000', '3000')):
-            got, con = pair(exe, a, b); assert got[1] == '-2' and con == 0, (a, b, got, con)
+            got, con = pair(exe, a, b); assert got[1] == '-2' and con == 0 and END[0] in ('4', '6'), (a, b, got, con, END)
         for frame in range(2, 6):                       # M2, M4, M6, M8 with one bit changed (the message: the envelope before it has bits that mean nothing): never a network
             for _ in range(25):
                 def hurt(i, f):
                     if i != frame: return f
                     at = random.randrange(32, len(f)); return f[:at] + bytes([f[at] ^ 1 << random.randrange(8)]) + f[at + 1:]
                 got, con = pair(exe, '0123', '0123', hurt); assert got[1] != '1', (frame, got)
+        pair(exe, '0123', '0123', lambda i, f: f[:18] + b'\x04' + f[19:] if i == 3 else f)   # the console gives up in place of M4
+        assert END == ['4', '1'], END
         for _ in range(150):                            # nonsense and cut frames: no crash
             pair(exe, '0123', '0123', lambda i, f: f[:random.randrange(len(f))] if random.random() < .3 else f[:18] + random.randbytes(len(f) - 18) if random.random() < .2 else f)
     print('pairing: ok')

@@ -20,6 +20,7 @@ enum {
     WUP_HO_NET_INFO = 8,                        /* net_* below hold the menu's live connection (libwup's networking) */
     WUP_HO_UPD_CHECKED = 16,                    /* the menu looked for updates this power-on ... */
     WUP_HO_UPD_MENU = 32,                       /* ... and a newer wup-homebrew is out (not yet seen in Software Update) */
+    WUP_HO_WIIU = 256,                          /* the Wii U link ended: the menu opens on the start screen */
     WUP_HO_STREAMER = 128,                      /* the Streamer ended and the menu opens on its screen (set by it) */
     WUP_HO_UPD_APPS = 64,                       /* ... and an installed app has an update (not yet seen in the App Store) */
 };

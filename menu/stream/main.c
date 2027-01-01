@@ -519,8 +519,8 @@ static int menu_step(unsigned pressed, u32 now) {         /* 1: leave the stream
 int main(void) {
     wup_screen_own();                                      /* (dark until the first picture: the fades are ours) */
     last_clk = CLOCK;
-    if (!strcmp(wup_arg(), "wiiu")) return wiiu_main();
-    if (!strcmp(wup_arg(), "pair")) return pair_main();
+    int pair = !strcmp(wup_arg(), "pair");
+    if (pair || !strcmp(wup_arg(), "wiiu")) { int r = pair ? pair_main() : wiiu_main(); WUP_HANDOFF->flags |= WUP_HO_WIIU; return r; }
     for (int i = 0; i < NASM; i++) if (!(as[i].data = malloc(FRAME_MAX))) return 1;   /* (frames put together: 700 KB) */
     if (!(cam_f = malloc(CAMF)) || !(cam_new = malloc(CAMF))) return 1;
     net_ok = wup_net_init() == 0;

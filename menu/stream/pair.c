@@ -17,6 +17,13 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 u32 clock_ms(void);                                     /* (main.c) */
 int wiiu_main(void);                                    /* (wiiu.c) */
 
+static char detail[80];                                 /* how far a failed exchange got, for a report */
+static int best;
+static void note(int step, int why, int frames) {       /* the attempt that got furthest stays */
+    static const char *const end[] = { "no answer", "the console ended it", "its message didn't check out", "its message came in pieces" };
+    if (step < best) return;
+    best = step; snprintf(detail, sizeof detail, "Step %d of 8, %s, %d received", step, end[why], frames);
+}
 static int held_b(void) { return (wup_buttons() & (WUP_B | WUP_TV)) != 0; }
 /* a message; with yes, A's word: waits -> 1 for A, 0 for B. Without: shown, and returns at once */
 static int tell(const char *title, const char *line, const char *yes) {
@@ -25,6 +32,7 @@ static int tell(const char *title, const char *line, const char *yes) {
     gfx_text_c(&font_label, GFX_W / 2, 254, line, GREY);
     char s[64]; snprintf(s, sizeof s, yes ? "A: %s    B: back" : "B: cancel", yes);
     gfx_text_c(&font_label, GFX_W / 2, 320, s, GREY);
+    if (detail[0]) gfx_text_c(&font_label, GFX_W / 2, 380, detail, GREY);
     gfx_present_all(); gfx_brightness(256);
     if (!yes) return 0;
     while (wup_buttons() & (WUP_A | WUP_B)) wup_sleep(16);
@@ -139,14 +147,14 @@ static void noise(u8 out[80]) {                          /* the sensors' last bi
     for (u8 i = 0; i < 3; i++) { u8 h[32]; br_sha256_context d = c; br_sha256_update(&d, &i, 1); br_sha256_out(&d, h); memcpy(out + 32 * i, h, i == 2 ? 16 : 32); }
 }
 static int exchange(const console_t *c, const u8 *symbols, wps_net_t *net) {
-    static u8 out[WPS_FRAME]; u8 rnd[80], j[50]; int e, k = 0, s = WPS_FAILED;
+    static u8 out[WPS_FRAME]; u8 rnd[80], j[50]; int e, k = 0, s = WPS_FAILED, frames = 0, why = 0;
     /* as Nintendo's: infrastructure, open system, "TKIP" (the network says it is protected), no WPA, this very console */
-    if (set32(20, 1) || set32(22, 0) || set32(134, 2) || set32(165, 0)) return WPS_FAILED;
+    if (set32(20, 1) || set32(22, 0) || set32(134, 2) || set32(165, 0)) { note(1, 0, 0); return WPS_FAILED; }
     memset(j, 0, sizeof j); j[0] = (u8)c->n; memcpy(j + 4, c->ssid, c->n); memcpy(j + 36, c->bssid, 6);
-    if (ioctl(26, j, sizeof j, sizeof j, 1)) return WPS_FAILED;
+    if (ioctl(26, j, sizeof j, sizeof j, 1)) { note(1, 0, 0); return WPS_FAILED; }
     for (int t = 0; ; t++) {
         wup_sleep(100);
-        if (held_b() || t > 60) goto out;
+        if (held_b() || t > 60) { note(2, 0, 0); goto out; }
         e = ioctl(23, 0, 0, 8, 0);
         if (!e && !memcmp(io, c->bssid, 6)) break;
     }
@@ -156,7 +164,7 @@ static int exchange(const console_t *c, const u8 *symbols, wps_net_t *net) {
     u32 t0 = clock_ms(), asked = t0; int heard = 0;
     while (clock_ms() - t0 < 40000 && !held_b()) {
         if (box_n) {
-            static u8 in[WPS_FRAME]; u32 n = box_n; memcpy(in, box, n); box_n = 0; heard = 1;
+            static u8 in[WPS_FRAME]; u32 n = box_n; memcpy(in, box, n); box_n = 0; heard = 1; frames++;
             k = wps_frame(in, n, out); s = wps_state(net);
             if (k) WUPK->wifi_tx(out, (u32)k);
             if (s) break;
@@ -164,6 +172,10 @@ static int exchange(const console_t *c, const u8 *symbols, wps_net_t *net) {
         wup_sleep(2);
     }
     if (s == WPS_GOING) s = WPS_FAILED;
+    {   /* 3: nothing heard, 4: heard, 5..8: our M1, M3, M5, M7 went out */
+        int m = wps_step(&why);
+        note(m ? 4 + m / 2 : heard ? 4 : 3, why, frames);
+    }
     wup_sleep(300);                                     /* (our last word on its way) */
 out:
     WUPK->wifi_hooks(0, 0); wps_end();
@@ -174,6 +186,7 @@ out:
 int pair_main(void) {
     static u8 in[4]; static wps_net_t net; static console_t c[4];
     for (;;) {
+        detail[0] = 0; best = 0;
         if (!enter(in)) return 0;
         tell("Looking for the Wii U", "Keep the symbols on the TV.", 0);
         int e = WUPK->wifi_console(2), s = WPS_FAILED, found = 0;
@@ -183,6 +196,7 @@ int pair_main(void) {
             for (int i = 0; i < n && s == WPS_FAILED && !held_b(); i++) { if (!found++) tell("Pairing", "Found it. This takes a few seconds.", 0); s = exchange(&c[i], in, &net); }
         }
         if (s == WPS_DONE) {
+            detail[0] = 0;
             e = WUPK->wifi_pairing(net.ssid, net.ssid_len, net.key, net.key_len); memset(&net, 0, sizeof net);
             if (e) { tell("Couldn't Save the Pairing", "The Wii U agreed, but the GamePad couldn't store it.", "OK"); return 0; }
             return tell("Paired", "This GamePad now knows your Wii U.", "connect now") ? wiiu_main() : 0;
