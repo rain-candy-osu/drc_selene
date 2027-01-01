@@ -69,13 +69,9 @@ void soc_restart(int mode) {
     sched_sleep(2000);
     flash_init(id);
 }
-static void k_reboot(void) {                       /* (no restart: off, and Power starts it again) */
-    uic_home_led(0);
-    uic_power_light(0, 0);
-    lcd_off();
-    soc_restart(1);                               /* (1 restarts, on the pad; 0 it ignores) */
-    power_off();
-}
+/* nothing before it but the flash: with the lights and the screen put out first, the pad went off instead (seen on a
+   pad). No restart: back to the menu, never a power-off */
+static void k_reboot(void) { soc_restart(1); }    /* (1 restarts, on the pad; 0 it ignores) */
 static int k_flash_write(u32 a, const void *p, u32 n) { return flash_program(a, p, n); }
 static void k_log(const char *s) { klog("%s", s); }
 static int k_self(void) { return sched_current(); }
