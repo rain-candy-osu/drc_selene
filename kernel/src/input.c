@@ -9,7 +9,7 @@ volatile u32 input_seq;
    after it has been seen up: it may still be held from switching the pad on */
 static void input_task(void *unused) {
     (void)unused;
-    int armed = 0, held = 0;
+    int armed = 0, held = 0, ticks = 0;
     for (;;) {
         if (!uic_poll()) {
             memcpy(input_report, uic_report, 128); input_seq++;
@@ -20,6 +20,7 @@ static void input_task(void *unused) {
             else if (armed && ++held == 250) power_off();     /* (held 1 s, as stock: measured in wup-emu, which
                                                                  ignores 0.9 s and turns off at 1 s, still held) */
         }
+        if (++ticks == 250) { ticks = 0; uic_light_refresh(); }
         sched_sleep(4);
     }
 }

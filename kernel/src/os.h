@@ -179,6 +179,7 @@ int uic_cmd_mode(u8 cmd, u8 *in, int nin, int mode);   /* diagnostics: 0 FIFO in
 void uic_lcd_power(int on);
 void uic_home_led(int level);                    /* the HOME button's light, 0..255 (0 off) */
 void uic_power_light(int blue, int red);         /* blue while the kernel runs, both (purple) for the Wii U */
+void uic_light_refresh(void);                    /* (every second: input.c) */
 
 /* i2c.c: the Renesas-style controller, channel 3 (LCD panel 0x39, camera 0x21, codec 0x18) */
 void i2c_init(void);

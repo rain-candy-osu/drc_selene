@@ -41,16 +41,16 @@ void uic_home_led(int level) {
     uic_cmd(c, 3, NULL, 0);
 }
 
-/* the power light's blue and red (LEDs 1 and 2: wuptool.py's list). The UIC lights neither by itself under this kernel
-   (seen on a pad, 2026-12-30), and keeps what it is told through power-off, as for the HOME light */
+/* the power light's blue and red (LEDs 1 and 2: wuptool.py's list). The UIC doesn't light the blue by itself under this
+   kernel, and a blue sent once at start-up didn't stay (the same command later lit it: seen on a pad, 2027-01-01), so the
+   input task sends both again every second. The UIC keeps them through power-off, as for the HOME light */
+static u8 power_light[2];                             /* blue, red */
+void uic_light_refresh(void) {
+    for (int i = 0; i < 2; i++) { u8 c[3] = { 0x08, (u8)(1 + i), power_light[i] }; uic_cmd(c, 3, NULL, 0); }
+}
 void uic_power_light(int blue, int red) {
-    static int now[2] = { -1, -1 };                       /* (not known at start-up: both sent) */
-    int want[2] = { blue != 0, red != 0 };
-    for (int i = 0; i < 2; i++) if (now[i] != want[i]) {
-        u8 c[3] = { 0x08, (u8)(1 + i), (u8)(want[i] ? 255 : 0) };
-        now[i] = want[i];
-        uic_cmd(c, 3, NULL, 0);
-    }
+    power_light[0] = blue ? 255 : 0; power_light[1] = red ? 255 : 0;
+    uic_light_refresh();
 }
 
 /* LCD power: LVC sends 12 00 with the panel's "display off", 12 01 after its "display on" */
