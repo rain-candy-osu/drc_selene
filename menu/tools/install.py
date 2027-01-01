@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """wup-homebrew onto a pad running the Homebrew Menu with Developer Mode on (Settings), over Wi-Fi.
 
-    WUP_PORT=tcp:192.168.1.50 python3 tools/install.py
+    WUP_PORT=tcp:192.168.1.50 python3 tools/install.py [--hotfix]
+
+--hotfix: only the menu and the kernel (their own slots); the start-up code is left alone.
 
 What tools/mkflash.py patches() lists, in its order: the menu and the kernel (each header erased first, written last),
 the early hook, v1's hook undone, and last the 4-byte branch to the early hook. Each 4 KB sector is read, changed,
@@ -23,6 +25,7 @@ def main():
     m = WupMon(port)
     rd = lambda a, n: m.flash(a, n, progress=False)
     plan = mkflash.patches(rd)
+    if '--hotfix' in sys.argv: plan = [p for p in plan if mkflash.KMENU_HDR <= p[0] < mkflash.SYS_END]
     pad = {}                                               # sector address -> its bytes on the pad now
     written = 0
     for addr, data in plan:                                # in the plan's order

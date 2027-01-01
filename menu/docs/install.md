@@ -16,7 +16,8 @@ WUP_PORT=tcp:PAD_IP python3 tools/install.py
 ```
 It writes what `tools/mkflash.py` lists, each 4 KB sector erased, written and read back by the menu itself (the debug
 server's `fw` command): the menu and the kernel (headers last), the early hook, and last the 4-byte branch to it.
-Sectors that already hold the new bytes are skipped, so the same command updates.
+Sectors that already hold the new bytes are skipped, so the same command updates. Add `--hotfix` to update only the menu
+and the kernel and leave the start-up code alone.
 
 ### A full backup over Wi-Fi
 
