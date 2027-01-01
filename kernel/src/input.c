@@ -15,6 +15,14 @@ static void input_release(void) {
     memset(input_report + 36, 0, 40);                     /* (no touch) */
     input_seq++;
 }
+/* the chip's reply, taken. Seen on a pad: valid replies that count up, but sticks, buttons, charging and sensors all
+   zero (until its battery was out). Zero on a stick reads as pushed all the way, and no real stick is there on all four
+   axes: everything is let go then */
+static void input_take(void) {
+    memcpy(input_report, uic_report, 128); input_seq++;
+    for (int i = 6; i < 14; i++) if (input_report[i]) return;
+    input_release();
+}
 static void input_task(void *unused) {
     (void)unused;
     int armed = 0, held = 0, bad = 0;
@@ -22,7 +30,7 @@ static void input_task(void *unused) {
         if (uic_poll()) { if (bad < 25 && ++bad == 25) input_release(); }
         else {
             bad = 0;
-            memcpy(input_report, uic_report, 128); input_seq++;
+            input_take();
             audio_volume(input_report[14]);                  /* the volume slider, in every app, as the stock firmware
                                                                does (the codec is written only when it moves) */
             int down = (input_report[4] & 0x02) != 0;
@@ -35,6 +43,6 @@ static void input_task(void *unused) {
     }
 }
 void input_start(void) {
-    if (!uic_poll()) { memcpy(input_report, uic_report, 128); input_seq++; }   /* (the buttons held at power-on, at once) */
+    if (!uic_poll()) input_take();                        /* (the buttons held at power-on, at once) */
     task_start(input_task, NULL, NULL, 4096, 4, "input");
 }
