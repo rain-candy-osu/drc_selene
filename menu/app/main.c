@@ -193,7 +193,7 @@ const char *menu_start(const char *path) {
 }
 static void handoff(void) {                            /* what the next app is told; then the menu ends */
     volatile wup_handoff_t *pb = WUP_HANDOFF;
-    pb->flags = (radio_ready ? WUP_HO_RADIO_READY : 0) | (M.ip[0] ? WUP_HO_WIFI_JOINED : 0) | ui_updates();
+    pb->flags = (radio_ready ? WUP_HO_RADIO_READY : 0) | (M.ip[0] ? WUP_HO_WIFI_JOINED : 0) | ui_updates() | M.cfg.pad_region * WUP_HO_REGION;
     pb->menu_sel = (uint32_t)ui_selected();
     pb->light = (uint8_t)(M.cfg.brightness * 10 + 1);
     pb->ui = (uint8_t)(WUP_UI_SET | (M.cfg.light ? 0 : WUP_UI_DARK) | (M.cfg.sound_off ? WUP_UI_QUIET : 0) | (clock_24h() ? WUP_UI_24H : 0) | (clock_ampm() ? WUP_UI_AMPM : 0));

@@ -108,6 +108,14 @@ int main(void) {
     ask_pad("000002000000130000", "0100020000001300" "0200020000001300");
     ask_pad("02000000000005000000", "0300000000000500");
     ask_pad("00000000ff00050000", "");                    /* a length past the packet */
+    for (int r = 0; r <= 3; r++) {                       /* the region told to the console */
+        wiiu_region = r; eeprom[0x103] = 1; eeprom[0x104] = eeprom[0x105] = 0x5a; nsaid = 0;
+        u8 q[20] = { 0, 0, 0, 0, 12, 0, 0x21, 0, 0x7e, 1, 0, 0, 0, 0x40, 5, 6 }; command(q, sizeof q);
+        const u8 *e = said + 8 + 8 + 12 + 4; u16 c = crc16(e + 0x103, 1);
+        assert(nsaid == 8 + 8 + 12 + 4 + 0x300 && e[0x103] == (r ? r - 1 : 1) && eeprom[0x103] == 1);
+        assert(r ? e[0x104] == (u8)c && e[0x105] == c >> 8 : e[0x104] == 0x5a && e[0x105] == 0x5a);
+    }
+    wiiu_region = 0;
     assert(!bye); ask_pad("000000000c0014007e0100000042041a00000000", "0100000000001400"); assert(bye);
     puts("ok: pictures whole and in order, lost and swapped packets, answers as Nintendo's");
     return 0;

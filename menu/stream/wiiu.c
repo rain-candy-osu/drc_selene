@@ -161,6 +161,7 @@ static void mic(void) {
 /* ---- commands: {type 0 ask, 1 taken, 2 answer, 3 answer taken; what; length; number} (u16, little endian), then for
    "what" 0: 7E 01 ids[3] flags service method error[2] length[2] (big endian), data */
 static u8 eeprom[0x300], uic_ver[4];                       /* (read once: the console asks for them over and over) */
+int wiiu_region;                                          /* set in the menu: 0 the pad's own, 1 Japan, 2 America, 3 Europe */
 static int bye;                                           /* the console said to turn off */
 static u16 crc16(const u8 *p, u32 n) {
     u32 c = 0xffff;
@@ -191,7 +192,12 @@ static void command(const u8 *p, u32 len) {
         case 0x405: case 0x40b: o[0] = 0; n = 1; break;
         case 0x40a: err = 5; break;
         case 0x41a: if (q[5] == 0x42) bye = 1; return;
-        case 0x506: seen.config++; memcpy(o, uic_ver, 4); memcpy(o + 4, eeprom, sizeof eeprom); n = 4 + sizeof eeprom; break;
+        case 0x506: seen.config++; memcpy(o, uic_ver, 4); memcpy(o + 4, eeprom, sizeof eeprom); n = 4 + sizeof eeprom;
+            if (wiiu_region >= 1 && wiiu_region <= 3) {   /* (the answer only: the pad's own chip keeps its region) */
+                o[4 + 0x103] = (u8)(wiiu_region - 1);
+                u16 c = crc16(o + 4 + 0x103, 1); o[4 + 0x104] = (u8)c; o[4 + 0x105] = (u8)(c >> 8);
+            }
+            break;
         case 0x50c: if (an < 4 || a[1] < 2 || a[1] + 2u > an || crc16(a + 2, a[1] - 2u) != (a[a[1]] | a[a[1] + 1] << 8)) err = 5; break;   /* (a setting for the pad: taken, not
                                                              stored: the pad's own settings are the menu's) */
         case 0x518: break;

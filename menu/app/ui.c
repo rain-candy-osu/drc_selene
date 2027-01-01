@@ -716,10 +716,13 @@ static void wiiu_go(const char *arg) {             /* "wiiu" or "pair" */
     if (err) wup_alert("Can't Connect Now", err, "OK", NULL, NULL, 0);
 }
 static void on_wiiu(lv_event_t *e) { wiiu_go(lv_event_get_user_data(e)); }
+static const char *const PAD_REGIONS[4] = { "GamePad's Own", "Japan", "America", "Europe" };
+static void on_pad_region(lv_event_t *e) { (void)e; M.cfg.pad_region = (M.cfg.pad_region + 1) & 3; menu_save(); show(); }
 static void settings_screen(lv_obj_t *scr) {
     lv_obj_t *l = page(scr, "Settings", "B Back    A Select");
     row(l, WUP_SYMBOL_GLOBE, "Connect to Wii U", "Experimental", on_wiiu, "wiiu");
     row(l, LV_SYMBOL_LOOP, "Pair with Wii U", NULL, on_wiiu, "pair");
+    row(l, WUP_SYMBOL_GLOBE, "Region Told to Wii U", PAD_REGIONS[M.cfg.pad_region & 3], on_pad_region, NULL);
     row(l, LV_SYMBOL_WIFI, "Network", net_label(), on_open, network_screen);
     row(l, LV_SYMBOL_EYE_OPEN, "Appearance", M.cfg.light ? "Light" : "Dark", on_theme, NULL);
     sw_row_icon(l, LV_SYMBOL_VOLUME_MAX, "Sound Effects", !M.cfg.sound_off, on_sounds);

@@ -1,8 +1,9 @@
 #pragma once
 /* The menu's saved settings. The Wi-Fi key is the derived WPA2 PMK, never the password. */
 typedef struct {
-    unsigned char light : 1, sound_off : 1, bright10 : 1, wifi_region : 2, : 3;   /* (one byte: the record's size is fixed, the loader checks it) */
+    unsigned char light : 1, sound_off : 1, bright10 : 1, wifi_region : 2, pad_region : 3;   /* (one byte: the record's size is fixed, the loader checks it) */
     /* wifi_region: 0 automatic, 1 Europe (2.7.0's Europe bit), 2 United States */
+    /* pad_region: the region the Wii U is told: 0 the GamePad's own, 1 Japan, 2 America, 3 Europe */
     unsigned char autoboot, wifi_saved, ssid_len;
     char ssid[33]; char country[3];
     unsigned char pmk[32];

@@ -51,6 +51,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 static u32 ms_, last_clk, frac;
 int pair_main(void);                                          /* (pair.c) */
 int wiiu_main(void);                                          /* (wiiu.c) */
+extern int wiiu_region;
 u32 clock_ms(void) { u32 c = CLOCK; frac += c - last_clk; last_clk = c; ms_ += frac / 997; frac %= 997; return ms_; }
 
 /* ---- the computer */
@@ -520,7 +521,7 @@ int main(void) {
     wup_screen_own();                                      /* (dark until the first picture: the fades are ours) */
     last_clk = CLOCK;
     int pair = !strcmp(wup_arg(), "pair");
-    if (pair || !strcmp(wup_arg(), "wiiu")) { int r = pair ? pair_main() : wiiu_main(); WUP_HANDOFF->flags |= WUP_HO_WIIU; return r; }
+    if (pair || !strcmp(wup_arg(), "wiiu")) { wiiu_region = WUP_HANDOFF->flags / WUP_HO_REGION & 7; int r = pair ? pair_main() : wiiu_main(); WUP_HANDOFF->flags |= WUP_HO_WIIU; return r; }
     for (int i = 0; i < NASM; i++) if (!(as[i].data = malloc(FRAME_MAX))) return 1;   /* (frames put together: 700 KB) */
     if (!(cam_f = malloc(CAMF)) || !(cam_new = malloc(CAMF))) return 1;
     net_ok = wup_net_init() == 0;
